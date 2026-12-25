@@ -1,0 +1,325 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SiaDeskClient"
+             x:Class="SiaDeskClient.SessionView"
+             Focusable="True"
+             KeyDown="OnKeyDown"
+             KeyUp="OnKeyUp"
+             LostFocus="OnViewerLostFocus">
+
+  <UserControl.Styles>
+    <!-- Карточка формы связи: цвета, рамка и скругление — из активной темы. -->
+    <Style Selector="Border.form">
+      <Setter Property="Background" Value="{DynamicResource FlPanelBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource FlLineBrush}"/>
+      <Setter Property="BorderThickness" Value="{DynamicResource FlCardThickness}"/>
+      <Setter Property="CornerRadius" Value="{DynamicResource FlCardRadius}"/>
+      <Setter Property="Padding" Value="28"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <Style Selector="Border.form TextBlock.head">
+      <Setter Property="FontSize" Value="20"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource FlAlarmBrush}"/>
+      <Setter Property="TextAlignment" Value="Center"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+
+    <Style Selector="Border.form TextBlock.hint">
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="Foreground" Value="{DynamicResource FlMutedBrush}"/>
+      <Setter Property="TextAlignment" Value="Center"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+
+    <Style Selector="Border.form Button.retry">
+      <Setter Property="FontSize" Value="20"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Padding" Value="48,12"/>
+      <Setter Property="CornerRadius" Value="{DynamicResource FlButtonRadius}"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+    </Style>
+
+    <!-- Формы команд, квадратов и передачи: только токены SiaBlank. -->
+    <Style Selector="Border.sheet">
+      <Setter Property="Background" Value="{DynamicResource FlPanelBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource FlLineBrush}"/>
+      <Setter Property="BorderThickness" Value="{DynamicResource FlCardThickness}"/>
+      <Setter Property="CornerRadius" Value="{DynamicResource FlCardRadius}"/>
+      <Setter Property="Padding" Value="20"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <Style Selector="Border.sheet TextBlock.title">
+      <Setter Property="FontSize" Value="20"/>
+      <Setter Property="FontWeight" Value="Black"/>
+      <Setter Property="Foreground" Value="{DynamicResource FlAccentBrush}"/>
+    </Style>
+
+    <Style Selector="Border.sheet Button.action">
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="Padding" Value="16,9"/>
+      <Setter Property="CornerRadius" Value="{DynamicResource FlButtonRadius}"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
+    </Style>
+  </UserControl.Styles>
+
+  <Grid Background="{DynamicResource FlBgBrush}">
+
+    <!-- Кадр удалённого экрана: плитки кладутся в WriteableBitmap этого Image. -->
+    <Image Name="Screen"
+           Stretch="Uniform"
+           PointerMoved="OnPointerMoved"
+           PointerPressed="OnPointerPressed"
+           PointerReleased="OnPointerReleased"
+           PointerWheelChanged="OnPointerWheel"
+           PointerCaptureLost="OnPointerCaptureLost"/>
+
+    <!-- Карта умных квадратов: какие плитки сработали прямо сейчас. -->
+    <local:SquaresMap Name="Map" IsHitTestVisible="False" IsVisible="False"/>
+
+    <!-- Курсор удалённого ПК в режиме просмотра: позицию шлёт поток. -->
+    <Canvas Name="CursorLayer" IsHitTestVisible="False" IsVisible="False">
+      <Path Name="CursorArrow"
+            Data="M0,0 L0,15.5 L4,11.6 L6.6,17 L9.2,15.9 L6.6,10.6 L11.2,9.6 Z"
+            Fill="{DynamicResource FlPrimaryFgBrush}"
+            Stroke="{DynamicResource FlBgBrush}"
+            StrokeThickness="1.3"
+            StrokeJoin="Round"/>
+    </Canvas>
+
+    <!-- ============ Форма связи: внутри окна, а не отдельным окном ============ -->
+    <Grid IsVisible="{Binding IsStatusVisible}">
+      <Border Background="{DynamicResource FlBgBrush}" Opacity="0.90"/>
+      <Border Classes="form" Width="540">
+        <StackPanel Spacing="16" HorizontalAlignment="Center">
+          <ProgressBar IsIndeterminate="True" Height="6" Width="320"
+                       HorizontalAlignment="Center"
+                       Foreground="{DynamicResource FlAccentBrush}"
+                       Background="{DynamicResource FlPanelAltBrush}"
+                       CornerRadius="{DynamicResource FlButtonRadius}"/>
+          <TextBlock Classes="head" Text="{Binding StatusHead}"/>
+          <TextBlock Classes="hint" Text="{Binding StatusHint}"
+                     IsVisible="{Binding HasStatusHint}"/>
+          <Button Classes="retry primary"
+                  Content="{Binding Loc[session.ui.retry], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                  Command="{Binding RetryCommand}"
+                  IsVisible="{Binding IsStatusRetryVisible}"/>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- ============ Команды: кнопки внутри окна ============ -->
+    <Grid IsVisible="{Binding IsCommandsVisible}">
+      <Border Background="{DynamicResource FlBgBrush}" Opacity="0.88"/>
+      <Border Classes="sheet" Width="560" MaxHeight="680">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Classes="title"
+                     Text="{Binding Loc[session.commands.title], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                     Margin="0,0,0,12"/>
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"
+                      HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Classes="action ghost"
+                    Content="{Binding Loc[session.ui.close], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    Command="{Binding CloseCommandsCommand}"/>
+          </StackPanel>
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Commands}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <UniformGrid Columns="2"/>
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Button Classes="ghost"
+                          Content="{Binding Title}"
+                          Command="{Binding Command}"
+                          FontSize="20"
+                          Padding="12,9"
+                          Margin="0,0,6,6"
+                          HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Left"/>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Grid>
+
+    <!-- ============ Сетка квадратов: форма внутри окна ============ -->
+    <Border IsVisible="{Binding IsSquaresVisible}" Background="Transparent">
+      <Border Classes="sheet" Width="700">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="title"
+                     Text="{Binding Loc[session.squares.title], RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+
+          <Grid ColumnDefinitions="*,160" RowDefinitions="Auto,Auto,Auto">
+            <TextBlock Grid.Row="0" Grid.Column="0"
+                       Text="{Binding Loc[session.squares.cols], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                       FontSize="20" VerticalAlignment="Center" Margin="0,0,10,8"/>
+            <NumericUpDown Grid.Row="0" Grid.Column="1" Minimum="1" Maximum="64" Increment="1"
+                           FormatString="0" Value="{Binding SquaresCols, Mode=TwoWay}"
+                           Foreground="{DynamicResource FlTextBrush}"
+                           Background="{DynamicResource FlInputBgBrush}"
+                           BorderBrush="{DynamicResource FlLineStrongBrush}"
+                           CornerRadius="{DynamicResource FlButtonRadius}"
+                           Margin="0,0,0,8"/>
+
+            <TextBlock Grid.Row="1" Grid.Column="0"
+                       Text="{Binding Loc[session.squares.rows], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                       FontSize="20" VerticalAlignment="Center" Margin="0,0,10,8"/>
+            <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="1" Maximum="64" Increment="1"
+                           FormatString="0" Value="{Binding SquaresRows, Mode=TwoWay}"
+                           Foreground="{DynamicResource FlTextBrush}"
+                           Background="{DynamicResource FlInputBgBrush}"
+                           BorderBrush="{DynamicResource FlLineStrongBrush}"
+                           CornerRadius="{DynamicResource FlButtonRadius}"
+                           Margin="0,0,0,8"/>
+
+            <TextBlock Grid.Row="2" Grid.Column="0"
+                       Text="{Binding Loc[session.squares.tolerance], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                       FontSize="20" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <NumericUpDown Grid.Row="2" Grid.Column="1" Minimum="1" Maximum="64" Increment="1"
+                           FormatString="0" Value="{Binding SquaresTolerance, Mode=TwoWay}"
+                           Foreground="{DynamicResource FlTextBrush}"
+                           Background="{DynamicResource FlInputBgBrush}"
+                           BorderBrush="{DynamicResource FlLineStrongBrush}"
+                           CornerRadius="{DynamicResource FlButtonRadius}"/>
+          </Grid>
+
+          <CheckBox Content="{Binding Loc[session.squares.highlight], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    FontSize="20"
+                    IsChecked="{Binding SquaresMapOn, Mode=TwoWay}"/>
+
+          <StackPanel Orientation="Vertical" Spacing="6">
+            <TextBlock Text="{Binding Loc[session.squares.presets], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                       FontSize="20" FontWeight="SemiBold"/>
+            <Button Classes="action ghost"
+                    Click="OnPreset64Click"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left">
+              <TextBlock Text="{Binding Loc[session.squares.preset64], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                         TextWrapping="Wrap"/>
+            </Button>
+            <Button Classes="action ghost"
+                    Click="OnPreset32Click"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left">
+              <TextBlock Text="{Binding Loc[session.squares.preset32], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                         TextWrapping="Wrap"/>
+            </Button>
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+            <Button Classes="action ghost"
+                    Content="{Binding Loc[session.ui.close], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    Command="{Binding CloseSquaresCommand}" Margin="0"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- ============ Статус передачи этапа 2 в окне подключения ============ -->
+    <Border Name="Stage2StatusBar" IsVisible="{Binding Clipboard.Stage2StatusVisible}"
+            VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Margin="14,0,462,14"
+            Padding="12,8" Background="{DynamicResource FlPanelBrush}"
+            BorderBrush="{DynamicResource FlLineBrush}" BorderThickness="1"
+            CornerRadius="{DynamicResource FlCardRadius}">
+      <StackPanel Spacing="5">
+        <TextBlock Text="{Binding Clipboard.Stage2Text}" FontSize="13" TextWrapping="Wrap"
+                   Foreground="{DynamicResource FlTextBrush}"/>
+        <ProgressBar IsVisible="{Binding Clipboard.Stage2BarVisible}" Height="6"
+                     Minimum="0" Maximum="100" Value="{Binding Clipboard.Stage2Percent}"
+                     Foreground="{DynamicResource FlAccentBrush}"
+                     Background="{DynamicResource FlPanelAltBrush}"
+                     CornerRadius="{DynamicResource FlButtonRadius}"/>
+      </StackPanel>
+    </Border>
+
+    <!-- ============ Встроенный инспектор буфера (этап 1) ============
+         Постоянная отладочная панель справа, Width=430: при ширине окна 1180+
+         для удалённого рабочего стола остаётся более 60% площади. Старая
+         всплывающая форма копирования удалена вместе с ложными срабатываниями. -->
+    <Border Name="ClipboardInspector" IsVisible="{Binding Clipboard.InspectorVisible}"
+            HorizontalAlignment="Right" Width="430"
+            Background="{DynamicResource FlPanelBrush}"
+            BorderBrush="{DynamicResource FlLineBrush}" BorderThickness="1,0,0,0">
+      <DockPanel Margin="14,10,12,12">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto">
+          <TextBlock Text="{Binding Loc[inspector.title], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                     FontSize="18" FontWeight="Bold" VerticalAlignment="Center"
+                     Foreground="{DynamicResource FlTextBrush}" TextWrapping="Wrap"/>
+          <Button Grid.Column="1" Classes="ghost" Padding="10,4" MinHeight="30"
+                  Command="{Binding Clipboard.ToggleInspectorCommand}"
+                  Content="{Binding Loc[inspector.close], RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+        </Grid>
+
+        <StackPanel DockPanel.Dock="Top" Spacing="3" Margin="0,8,0,8">
+          <TextBlock Text="{Binding Loc[inspector.client_id], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                     FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource FlMutedBrush}"/>
+          <TextBlock Text="{Binding Clipboard.InspectorClientId}" FontFamily="{DynamicResource FlMonoFont}"
+                     FontSize="12" Foreground="{DynamicResource FlAccentBrush}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Loc[inspector.server_id], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                     FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource FlMutedBrush}" Margin="0,4,0,0"/>
+          <TextBlock Text="{Binding Clipboard.InspectorServerId}" FontFamily="{DynamicResource FlMonoFont}"
+                     FontSize="12" Foreground="{DynamicResource FlTextBrush}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Loc[inspector.service_id], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                     FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource FlMutedBrush}" Margin="0,4,0,0"/>
+          <TextBlock Text="{Binding Clipboard.InspectorServiceId}" FontFamily="{DynamicResource FlMonoFont}"
+                     FontSize="12" Foreground="{DynamicResource FlTextBrush}" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource FlLineBrush}" Margin="0,2,0,8"/>
+        <TextBlock DockPanel.Dock="Top"
+                   Text="{Binding Loc[inspector.active_passport], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                   FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource FlMutedBrush}"/>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Clipboard.InspectorPassportId}"
+                   FontFamily="{DynamicResource FlMonoFont}" FontSize="12"
+                   Foreground="{DynamicResource FlAccentBrush}" TextWrapping="Wrap" Margin="0,2,0,6"/>
+        <!-- Этап 2: ход передачи по вставленному JSON-паспорту. После готовности
+             полоса скрывается (Stage2BarVisible=false), остаётся только итог. -->
+        <StackPanel DockPanel.Dock="Top" IsVisible="{Binding Clipboard.Stage2StatusVisible}"
+                    Spacing="4" Margin="0,0,0,8">
+          <TextBlock Text="{Binding Clipboard.Stage2Text}" FontSize="12" TextWrapping="Wrap"
+                     Foreground="{DynamicResource FlTextBrush}"/>
+          <ProgressBar IsVisible="{Binding Clipboard.Stage2BarVisible}" Height="6"
+                       Minimum="0" Maximum="100" Value="{Binding Clipboard.Stage2Percent}"
+                       Foreground="{DynamicResource FlAccentBrush}"
+                       Background="{DynamicResource FlPanelAltBrush}"
+                       CornerRadius="{DynamicResource FlButtonRadius}"/>
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Top"
+                   Text="{Binding Loc[inspector.json], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                   FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource FlMutedBrush}" Margin="0,2,0,3"/>
+        <TextBox DockPanel.Dock="Top" Height="170" IsReadOnly="True" AcceptsReturn="True"
+                 TextWrapping="NoWrap" FontSize="11" FontFamily="{DynamicResource FlMonoFont}"
+                 Text="{Binding Clipboard.InspectorJson, Mode=OneWay}"
+                 Foreground="{DynamicResource FlTextBrush}" Background="{DynamicResource FlInputBgBrush}"
+                 BorderBrush="{DynamicResource FlLineBrush}" BorderThickness="1" Padding="6,4"/>
+
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,9,0,3">
+          <TextBlock Text="{Binding Loc[inspector.log], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                     FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
+          <Button Grid.Column="1" Classes="ghost" Padding="10,3" MinHeight="26"
+                  Command="{Binding Clipboard.ClearInspectorLogCommand}"
+                  Content="{Binding Loc[inspector.clear], RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+        </Grid>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Clipboard.InspectorLog}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,5"
+                           Foreground="{DynamicResource FlTextBrush}"/>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>

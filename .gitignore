@@ -1,0 +1,99 @@
+# SiaDeskClient — .NET 10 / C# / Avalonia. Public source only.
+bin/
+obj/
+publish/
+publish-debug/
+artifacts/
+TestResults/
+*.pdb
+*.user
+*.suo
+*.cache
+.vs/
+.idea/
+.vscode/
+
+# Built binaries and bundled updater/runtime (produced by SiaPublish)
+*.exe
+*.dll
+*.nupkg
+*.snupkg
+*.deps.json
+*.runtimeconfig.json
+SiaDeskClient_zip/
+SiaDeskClientTray.ico
+SiaDeskClient_Lnk.ico
+
+# Internal SiaGlobe build contract — never on GitHub
+build.json
+Directory.Build.props
+Directory.Build.targets
+
+# Local program data, connection books and logs (may contain real addresses/secrets)
+config.json
+ui.json
+ui.json.bak
+*.config.json
+*.log
+*.log.*
+*.bak
+*.bak2
+*.bak3
+*.bak-before-folders
+*.tmp
+_private/
+temp/
+logs/
+log/
+api.token
+runtime.json
+PASSPORT.JSON
+PassportActive/
+Clip/
+Clipboard/
+siadesk_connections*.json
+siadesk_connections.v3.json
+lang_SiaUpdater/
+themes_SiaUpdater/
+snapshots/
+
+# Local render/capture artifacts; showcase/ is public and stays tracked
+/render_*.png
+/render_*.json
+/files_panel.png
+/screenshot.bmp
+/*.jpg
+/*.bmp
+/*.png
+*.tmp.png
+
+# Secrets and local configuration
+appsettings*.json
+secrets.json
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.userprefs
+
+# Patch debris and editor temp
+*.orig
+*.rej
+*.swp
+*~
+
+# OS/editor
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Documentation is not published on GitHub
+docs/
+**/docs/
+HANDOFF.md
+**/HANDOFF.md
+
+# Archives live in GitHub Releases and Sia Store, not in source
+*.zip

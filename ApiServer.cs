@@ -1,0 +1,909 @@
+/* MIT License · Copyright (c) 2026 Elena Me, SiaGlobe, SiaPLC. Source: http://siaplc.ru · Part of SIA GLOBE Ecosystem. · MANIFEST-CODE-MIT */
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+using SiaDeskClient.Services;
+using SiaDeskClient.Ui;
+using SiaDeskClient.ViewModels;
+
+namespace SiaDeskClient;
+
+/// Локальное API заготовки: состояние окна и снимок всего окна.
+/// Слушает ТОЛЬКО 127.0.0.1 (никакой сети) и требует локальный токен:
+///   GET  /api/ping       — проверка живости (без токена)
+///   GET  /api/state      — размеры, позиция, состояние окна (без токена)
+///   всё остальное        — только с токеном: ?token=<из api.token> или заголовок X-Sia-Token.
+/// Токен создаётся при старте и лежит в `api.token` рядом с exe: посторонний скрипт или
+/// страница в браузере его не знает, поэтому дёргать действия клиента извне нельзя.
+public static class ApiServer
+{
+    private static int _port = 48950;
+    private static string _token = "";
+    /// Окно и его ViewModel приходят при старте: API не держит статики окна.
+    private static Window? _window;
+    private static MainViewModel? _vm;
+
+    // Окна сессии и буфер обмена — через сервисы, а не статикой окон.
+    private static ISessionRegistry? _sessions;
+    private static IClipboardService? _clipboardService;
+    private static ClipboardViewModel? _clipboard;
+
+    /// Имя файла с токеном.
+    public const string TokenFile = "api.token";
+
+    /// Где лежит токен: папка пользователя, а не папка программы.
+    /// В `%LOCALAPPDATA%` посторонний процесс другого пользователя файл не прочитает,
+    /// и запись не требует прав администратора (программа может стоять в Program Files).
+    public static string TokenPath()
+    {
+        try
+        {
+            var dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "SiaGlobe",
+                "SiaDeskClient");
+
+            Directory.CreateDirectory(dir);
+            return Path.Combine(dir, TokenFile);
+        }
+        catch
+        {
+            return Path.Combine(AppContext.BaseDirectory, TokenFile);
+        }
+    }
+
+    /// Старое место токена — рядом с exe (читаем для совместимости).
+    public static string LegacyTokenPath => Path.Combine(AppContext.BaseDirectory, TokenFile);
+
+    public static void Start(Window window, MainViewModel vm, ISessionRegistry sessions,
+        IClipboardService clipboardService, ClipboardViewModel clipboard)
+    {
+        _window = window;
+        _vm = vm;
+        _sessions = sessions;
+        _clipboardService = clipboardService;
+        _clipboard = clipboard;
+        _port = ReadPort();
+        _token = NewToken();
+
+        var file = TokenPath();
+
+        try
+        {
+            File.WriteAllText(file, _token);
+            Program.Log("api token: " + file);
+        }
+        catch (Exception ex)
+        {
+            Program.Log("api token: " + ex.Message);
+
+            // Не смогли в папку пользователя — кладём рядом с exe, чтобы API не осталось без запора.
+            try
+            {
+                file = LegacyTokenPath;
+                File.WriteAllText(file, _token);
+                Program.Log("api token (рядом с exe): " + file);
+            }
+            catch (Exception ex2) { Program.Log("api token: " + ex2.Message); }
+        }
+
+        // Старый токен рядом с exe больше не нужен: подсказка автотестам — одно место.
+        try
+        {
+            if (!string.Equals(file, LegacyTokenPath, StringComparison.OrdinalIgnoreCase) && File.Exists(LegacyTokenPath))
+                File.Delete(LegacyTokenPath);
+        }
+        catch { }
+
+        // Адрес живой копии — в общий runtime.json: вторая копия возьмёт отсюда
+        // и порт, и токен, даже если запущена из другой папки.
+        if (!InstanceRuntime.Write(_port, _token))
+            Program.Log("runtime.json: не записан");
+
+        var thread = new Thread(() => Run(window)) { IsBackground = true, Name = "template-api" };
+        thread.Start();
+    }
+
+    /// Случайный токен: 24 байта (48 hex-знаков), криптостойкий генератор.
+    private static string NewToken()
+    {
+        var bytes = new byte[24];
+        System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
+        return Convert.ToHexString(bytes).ToLowerInvariant();
+    }
+
+    /// Проверка запроса: хост только 127.0.0.1, токен — для всего, кроме ping/state.
+    private static bool Allowed(HttpListenerContext ctx, string path, out string? error)
+    {
+        error = null;
+
+        // Защита от DNS-rebinding: Host обязан быть 127.0.0.1:<порт>.
+        var host = ctx.Request.Url?.Host ?? "";
+        if (!string.Equals(host, "127.0.0.1", StringComparison.Ordinal))
+        {
+            error = "forbidden host";
+            return false;
+        }
+
+        if (path is "/api/ping" or "/api/state")
+        {
+            return true;
+        }
+
+        var given = ctx.Request.Headers["X-Sia-Token"]
+                    ?? ctx.Request.QueryString["token"]
+                    ?? "";
+
+        if (!SameToken(given, _token))
+        {
+            error = "нет локального токена (api.token)";
+            return false;
+        }
+
+        return true;
+    }
+
+    /// Сравнение без утечки по времени.
+    private static bool SameToken(string a, string b)
+    {
+        if (a.Length == 0 || a.Length != b.Length) return false;
+
+        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(a), Encoding.UTF8.GetBytes(b));
+    }
+
+
+    private static int ReadPort()
+    {
+        try
+        {
+            var file = Path.Combine(AppContext.BaseDirectory, "config.json");
+            if (File.Exists(file))
+            {
+                var json = File.ReadAllText(file);
+                var marker = "\"port\"";
+                var at = json.IndexOf(marker, StringComparison.Ordinal);
+                if (at >= 0)
+                {
+                    var colon = json.IndexOf(':', at);
+                    var digits = "";
+                    for (var i = colon + 1; i < json.Length; i++)
+                    {
+                        var ch = json[i];
+                        if (char.IsDigit(ch)) digits += ch;
+                        else if (digits.Length > 0) break;
+                    }
+                    if (int.TryParse(digits, out var port) && port > 0) return port;
+                }
+            }
+        }
+        catch { }
+        return 48950;
+    }
+
+    private static void Run(Window window)
+    {
+        var listener = new HttpListener();
+        listener.Prefixes.Add("http://127.0.0.1:" + _port + "/");
+        try { listener.Start(); }
+        catch (Exception ex)
+        {
+            Program.Log("api start error: " + ex.Message);
+            InstanceRuntime.Delete();
+            return;
+        }
+
+        Program.Log("api on " + _port);
+
+        while (true)
+        {
+            HttpListenerContext ctx;
+            try { ctx = listener.GetContext(); }
+            catch { return; }
+
+            try
+            {
+                var path = ctx.Request.Url?.AbsolutePath ?? "/";
+
+                if (!Allowed(ctx, path, out var deny))
+                {
+                    var denied = Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"" + (deny ?? "forbidden") + "\"}");
+                    ctx.Response.StatusCode = 403;
+                    ctx.Response.ContentType = "application/json; charset=utf-8";
+                    ctx.Response.ContentLength64 = denied.Length;
+                    ctx.Response.OutputStream.Write(denied, 0, denied.Length);
+                    ctx.Response.OutputStream.Close();
+                    continue;
+                }
+
+                string body;
+
+                switch (path)
+                {
+                    case "/api/open":
+                        body = "{\"ok\":" + (Dispatcher.UIThread.Invoke(() => _vm?.OpenByName(ctx.Request.QueryString["name"] ?? "") ?? false) ? "true" : "false") + "}";
+                        break;
+
+                    case "/api/back":
+                        Dispatcher.UIThread.Invoke(() => _vm?.BackToList());
+                        body = "{\"ok\":true}";
+                        break;
+
+                    case "/api/select":
+                        body = "{\"ok\":" + (Dispatcher.UIThread.Invoke(() =>
+                            _vm?.SelectByName(ctx.Request.QueryString["name"] ?? "") ?? false) ? "true" : "false") + "}";
+                        break;
+
+                    case "/api/list-mode":
+                    {
+                        var list = ctx.Request.QueryString["on"] != "0";
+                        Dispatcher.UIThread.Invoke(() => { if (_vm is not null) _vm.IsListMode = list; });
+                        body = "{\"ok\":true,\"list\":" + (list ? "true" : "false") + "}";
+                        break;
+                    }
+
+                    // Проверка настроек: /api/step?font=1 или ?zoom=-0.1
+                    case "/api/step":
+                        {
+                            var fs = ctx.Request.QueryString["font"];
+                            var zm = ctx.Request.QueryString["zoom"];
+                            Dispatcher.UIThread.Invoke(() =>
+                            {
+                                if (int.TryParse(fs, out var df)) SiaSettingsKit.SettingsKit.StepFontSize(df);
+                                if (double.TryParse(zm, System.Globalization.NumberStyles.Float,
+                                        System.Globalization.CultureInfo.InvariantCulture, out var dz))
+                                    SiaSettingsKit.SettingsKit.StepZoom(dz);
+                            });
+                            body = "{\"ok\":true}";
+                            break;
+                        }
+                    // Перечитать ui.json и применить сразу — для проверки без перезапуска.
+                    case "/api/reload":
+                        Dispatcher.UIThread.Invoke(() =>
+                        {
+                            SiaSettingsKit.SettingsKit.Load(AppContext.BaseDirectory);
+                            SiaSettingsKit.SettingsKit.RaiseChangedPublic();
+                        });
+                        body = "{\"ok\":true}";
+                        break;
+
+                    // Панель файлов внутри окна подключения: показать/скрыть.
+                    case "/api/navigator":
+                        body = Dispatcher.UIThread.Invoke(() =>
+                        {
+                            var session = _sessions?.Current as SessionWindow;
+
+                            if (session is null) return "{\"ok\":false,\"error\":\"нет окна подключения\"}";
+
+                            session.ToggleFiles();
+                            return "{\"ok\":true}";
+                        });
+                        break;
+
+                    // Проверка без подключения: задать сервер и показать панель файлов.
+                    case "/api/navigator/connect":
+                        {
+                            var baseUrl = ctx.Request.QueryString["base"] ?? "";
+                            var token = ctx.Request.QueryString["token"] ?? "";
+
+                            if (baseUrl.Length > 0) _clipboardService?.Attach(baseUrl, token);
+
+                            body = Dispatcher.UIThread.Invoke(() =>
+                            {
+                                var session = _sessions?.Current as SessionWindow;
+
+                                if (session is null) return "{\"ok\":false,\"error\":\"нет окна подключения\"}";
+
+                                session.ToggleFiles();
+                                return "{\"ok\":true,\"base\":\"" + baseUrl.Replace("\\", "\\\\") + "\"}";
+                            });
+                            break;
+                        }
+
+                    // Проверка вида: панель файлов рисуется в картинку без окна.
+                    case "/api/navigator/render":
+                        Dispatcher.UIThread.Post(RenderFilesPanel);
+                        body = "{\"ok\":true,\"note\":\"рендер выполняется\"}";
+                        break;
+
+                    case "/api/navigator/state":
+                        body = Dispatcher.UIThread.Invoke(() =>
+                            _clipboard?.StateJson() ?? "{\"ok\":false,\"error\":\"панель не открыта\"}");
+                        break;
+
+                    // Копирование в проводнике без мышки: тот же перенос, что и кнопка.
+                    // ?to=server|client&from=<путь>&target=<папка-получатель>
+                    case "/api/explorer/copy":
+                        body = Dispatcher.UIThread.Invoke(() =>
+                            _clipboard?.CopyByApi(
+                                ctx.Request.QueryString["to"] ?? "",
+                                ctx.Request.QueryString["from"] ?? "",
+                                ctx.Request.QueryString["target"] ?? "")
+                            ?? "{\"ok\":false,\"error\":\"нет модели проводника\"}");
+                        break;
+
+                    case "/api/explorer/open":
+                        Dispatcher.UIThread.Invoke(() => _clipboard?.OpenPanesForApi(
+                            ctx.Request.QueryString["server"] ?? "",
+                            ctx.Request.QueryString["client"] ?? ""));
+                        body = "{\"ok\":true}";
+                        break;
+
+                    case "/api/explorer/cancel":
+                        Dispatcher.UIThread.Invoke(() => _clipboard?.CancelTransferCommand.Execute(null));
+                        body = "{\"ok\":true}";
+                        break;
+
+                    // Этап 1 буфера: инспектор и ручная отправка текущего паспорта.
+                    case "/api/inspector":
+                        body = Dispatcher.UIThread.Invoke(() =>
+                        {
+                            if (_clipboard is null) return "{\"ok\":false,\"error\":\"нет модели буфера\"}";
+                            var mode = ctx.Request.QueryString["on"] ?? "toggle";
+                            _clipboard.InspectorVisible = mode == "1" || mode == "true"
+                                ? true
+                                : mode == "0" || mode == "false" ? false : !_clipboard.InspectorVisible;
+                            return _clipboard.InspectorStateJson();
+                        });
+                        break;
+
+                    case "/api/inspector/state":
+                        body = Dispatcher.UIThread.Invoke(() =>
+                            _clipboard?.InspectorStateJson() ?? "{\"ok\":false,\"error\":\"нет модели буфера\"}");
+                        break;
+
+                    case "/api/inspector/clear":
+                        Dispatcher.UIThread.Invoke(() => _clipboard?.ClearInspectorLogCommand.Execute(null));
+                        body = "{\"ok\":true}";
+                        break;
+
+                    case "/api/passport/publish":
+                        _ = _clipboardService?.PublishCurrentPassportAsync("api");
+                        body = "{\"ok\":true}";
+                        break;
+
+                    case "/api/inspector/auto":
+                        {
+                            if (_clipboardService is null) { body = "{\"ok\":false}"; break; }
+                            var mode = ctx.Request.QueryString["on"] ?? "";
+                            _clipboardService.AutoPassport = mode == "1" || mode == "true";
+                            body = "{\"ok\":true,\"auto_send\":" + (_clipboardService.AutoPassport ? "true" : "false") + "}";
+                            break;
+                        }
+
+                    case "/api/ping":
+                        body = "{\"ok\":true}";
+                        break;
+
+                    // Открыть форму подключения без мышки: проверка окна, выбора папок и
+                    // того, что сохранённые пароль/ключ показаны точками.
+                    // ?id=<подключение> — открыть настройки существующей плитки.
+                    case "/api/connection-form":
+                    {
+                        var formId = ctx.Request.QueryString["id"] ?? "";
+                        Dispatcher.UIThread.Invoke(() =>
+                            (Program.Services?.GetService(typeof(IDialogService)) as IDialogService)
+                                ?.ShowConnectionForm(formId));
+                        body = "{\"ok\":true}";
+                        break;
+                    }
+
+                    // Открыть «Настройку Клиента» без мышки. Окно модальное, поэтому Post:
+                    // запрос отвечает сразу, а окно живёт само.
+                    case "/api/tile-settings":
+                        Dispatcher.UIThread.Post(() =>
+                            (Program.Services?.GetService(typeof(IDialogService)) as IDialogService)
+                                ?.ShowTileSettings());
+                        body = "{\"ok\":true}";
+                        break;
+
+                    case "/api/app-settings":
+                        Dispatcher.UIThread.Post(() => (_window as MainWindow)?.ShowSettingsForTest());
+                        body = "{\"ok\":true}";
+                        break;
+
+                    case "/api/scanner":
+                        Dispatcher.UIThread.Post(() => (_window as MainWindow)?.OpenScannerForTest());
+                        body = "{\"ok\":true}";
+                        break;
+
+                    case "/api/close-aux":
+                        Dispatcher.UIThread.Invoke(() =>
+                        {
+                            if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime life)
+                                foreach (var aux in life.Windows.Where(w => !ReferenceEquals(w, _window) && w.IsVisible).ToList())
+                                    aux.Close();
+                        });
+                        body = "{\"ok\":true}";
+                        break;
+
+                    // Просьба к уже запущенной копии: показать окно из трея.
+                    // Post, а не Invoke: вторая копия получает ответ сразу и не
+                    // ждёт, пока окно дорисуется или пройдёт сканер сети.
+                    case "/api/show":
+                        Dispatcher.UIThread.Post(() => (_window as MainWindow)?.ShowFromTray());
+                        body = "{\"ok\":true}";
+                        break;
+
+                    // Живая проверка Стандарта №2 без мышки: те же методы, что вызывают кнопки шапки.
+                    case "/api/theme":
+                    {
+                        var requestedTheme = ctx.Request.QueryString["id"] ?? "luma-1";
+                        Dispatcher.UIThread.Invoke(() => ThemeManager.Apply(requestedTheme, persist: true));
+                        body = "{\"ok\":true,\"theme\":\"" + ThemeManager.Current.Id + "\"}";
+                        break;
+                    }
+
+                    case "/api/language":
+                    {
+                        var requestedLanguage = ctx.Request.QueryString["code"] ?? "ru";
+                        Dispatcher.UIThread.Invoke(() => Localizer.Instance.SetLanguage(requestedLanguage, persist: true));
+                        body = "{\"ok\":true,\"language\":\"" + Localizer.Instance.Language + "\"}";
+                        break;
+                    }
+
+                    case "/api/mask":
+                    {
+                        var masked = ctx.Request.QueryString["on"] != "0";
+                        var applied = Dispatcher.UIThread.Invoke(() =>
+                        {
+                            if (_window is MainWindow main) main.SetMaskForTest(masked);
+                            return TileSettings.Mask;
+                        });
+                        body = "{\"ok\":true,\"mask\":" + (applied ? "true" : "false") + "}";
+                        break;
+                    }
+
+                    case "/api/state":
+                        body = Dispatcher.UIThread.Invoke(() => State(window));
+                        break;
+
+                    // Что реально применилось к первой плитке: скругление, отступ, кнопки.
+                    case "/api/tile":
+                        body = Dispatcher.UIThread.Invoke(() =>
+                            (_window as MainWindow)?.TileLookJson() ?? "{\"ok\":false}");
+                        break;
+
+                    // Диагностика перетаскивания: какая папка под точкой экрана.
+                    case "/api/hit":
+                        var hx = int.TryParse(ctx.Request.QueryString["x"], out var px) ? px : 0;
+                        var hy = int.TryParse(ctx.Request.QueryString["y"], out var py) ? py : 0;
+                        body = Dispatcher.UIThread.Invoke(() => (_window as MainWindow)?.HitJson(hx, hy) ?? "{}");
+                        break;
+
+                    case "/api/screenshot":
+                        var which = (ctx.Request.QueryString["window"] ?? "").ToLowerInvariant();
+                        Window shot = which == "session" && _sessions?.Current is { } session2
+                            ? session2
+                            : window;
+                        body = Dispatcher.UIThread.Invoke(() => Screenshot(shot));
+                        break;
+
+                    // Где на экране стоит окно: снимок экрана на этом ПК врёт (растяжение DPI),
+                    // поэтому край панели и кнопок проверяем числами.
+                    case "/api/geometry":
+                        body = Dispatcher.UIThread.Invoke(() => Geometry(Pick(window, ctx)));
+                        break;
+
+                    // Проверка узкой и широкой ширины окна без мышки.
+                    case "/api/window-size":
+                    {
+                        var w = int.TryParse(ctx.Request.QueryString["w"], out var pw) ? pw : 0;
+                        var h = int.TryParse(ctx.Request.QueryString["h"], out var ph) ? ph : 0;
+                        if (w < 640 || h < 480)
+                        {
+                            body = "{\"ok\":false,\"error\":\"bad size\"}";
+                            break;
+                        }
+
+                        body = Dispatcher.UIThread.Invoke(() =>
+                        {
+                            var target = Pick(window, ctx);
+                            if (target.WindowState == WindowState.Maximized)
+                                target.WindowState = WindowState.Normal;
+                            target.Width = w;
+                            target.Height = h;
+                            return "{\"ok\":true,\"width\":" + w + ",\"height\":" + h + "}";
+                        });
+                        break;
+                    }
+
+                    // Проверка режима сеанса без реального подключения: состояние модели
+                    // и тот же путь переключения, который вызывает кнопка-бейдж.
+                    case "/api/session-mode":
+                        body = Dispatcher.UIThread.Invoke(() =>
+                        {
+                            if (_sessions?.Current is not SessionWindow session)
+                                return "{\"ok\":false,\"error\":\"нет окна подключения\"}";
+
+                            switch (ctx.Request.QueryString["set"] ?? "")
+                            {
+                                case "control":
+                                    session.SetControlModeForTest(true, true);
+                                    break;
+                                case "view":
+                                    session.SetControlModeForTest(true, false);
+                                    break;
+                                case "readonly":
+                                    session.SetControlModeForTest(false, false);
+                                    break;
+                                case "toggle":
+                                    session.ToggleControlModeForTest();
+                                    break;
+                            }
+
+                            return session.ModeStatusJson();
+                        });
+                        break;
+
+                    // Какие тексты реально видны в шапке, их ширина и обрезка. Нужно для
+                    // проверки всех тем/языков без ручного поиска троеточий на глаз.
+                    case "/api/header":
+                        body = Dispatcher.UIThread.Invoke(() => HeaderJson(Pick(window, ctx)));
+                        break;
+
+                    // Кнопки доступа на плитках/в списке: цветовой режим, контур и центрирование
+                    // геометрии мыши/глаза относительно центра кнопки.
+                    case "/api/access-icons":
+                        body = Dispatcher.UIThread.Invoke(AccessIconsJson);
+                        break;
+
+                    // Окно, нарисованное самой Avalonia в PNG: панель и кнопки видны как есть.
+                    case "/api/render":
+                        body = Dispatcher.UIThread.Invoke(() => Render(Pick(window, ctx)));
+                        break;
+
+                    default:
+                        body = "{\"ok\":false,\"error\":\"unknown path\"}";
+                        break;
+                }
+
+                var bytes = Encoding.UTF8.GetBytes(body);
+                ctx.Response.ContentType = "application/json; charset=utf-8";
+                ctx.Response.ContentLength64 = bytes.Length;
+                ctx.Response.OutputStream.Write(bytes, 0, bytes.Length);
+                ctx.Response.OutputStream.Close();
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    var bytes = Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"" + ex.Message.Replace("\"", "'") + "\"}");
+                    ctx.Response.ContentLength64 = bytes.Length;
+                    ctx.Response.OutputStream.Write(bytes, 0, bytes.Length);
+                    ctx.Response.OutputStream.Close();
+                }
+                catch { }
+            }
+        }
+    }
+
+    /// Какое окно проверяем: `window=session` — окно подключения, иначе главное.
+    private static Window Pick(Window main, HttpListenerContext ctx)
+    {
+        var which = (ctx.Request.QueryString["window"] ?? "").ToLowerInvariant();
+        if (which == "session" && _sessions?.Current is { } session) return session;
+        if (which == "aux" && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime life)
+        {
+            var auxiliary = life.Windows.LastOrDefault(w => w.IsVisible && !ReferenceEquals(w, main));
+            if (auxiliary is not null) return auxiliary;
+        }
+        return main;
+    }
+
+    /// Где окно и его край на экране. Снимок экрана на ПК со масштабом DPI врёт,
+    /// поэтому край панели (нет ли обреза справа и сверху) проверяем числами.
+    private static string Geometry(Window window)
+    {
+        try
+        {
+            var b = window.Bounds;
+            var topLeft = window.PointToScreen(new Point(0, 0));
+            var bottomRight = window.PointToScreen(new Point(b.Width, b.Height));
+
+            var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary;
+            var area = screen?.Bounds ?? default;
+            var work = screen?.WorkingArea ?? default;
+            var scale = screen?.Scaling ?? 1;
+
+            return "{\"ok\":true" +
+                   ",\"state\":\"" + window.WindowState + "\"" +
+                   ",\"client\":{\"w\":" + (int)Math.Round(b.Width) + ",\"h\":" + (int)Math.Round(b.Height) + "}" +
+                   ",\"client_tl\":{\"x\":" + topLeft.X + ",\"y\":" + topLeft.Y + "}" +
+                   ",\"client_br\":{\"x\":" + bottomRight.X + ",\"y\":" + bottomRight.Y + "}" +
+                   ",\"screen\":{\"x\":" + area.X + ",\"y\":" + area.Y +
+                        ",\"w\":" + area.Width + ",\"h\":" + area.Height + "}" +
+                   ",\"work\":{\"x\":" + work.X + ",\"y\":" + work.Y +
+                        ",\"w\":" + work.Width + ",\"h\":" + work.Height + "}" +
+                   ",\"scale\":" + scale.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) +
+                   "}";
+        }
+        catch (Exception ex)
+        {
+            return "{\"ok\":false,\"error\":\"" + ex.Message.Replace("\"", "'") + "\"}";
+        }
+    }
+
+    /// Окно, нарисованное самой Avalonia в PNG: панель, кнопки и поля видны как есть,
+    /// без снимка экрана (он на масштабе DPI растягивает картинку).
+    private static string Render(Window window)
+    {
+        try
+        {
+            var width = (int)Math.Round(window.Bounds.Width);
+            var height = (int)Math.Round(window.Bounds.Height);
+            if (width <= 0 || height <= 0)
+                return "{\"ok\":false,\"error\":\"окно ещё не разложено\"}";
+
+            var root = window.Content as Control ?? window;
+            var bitmap = new RenderTargetBitmap(new PixelSize(width, height), new Vector(96, 96));
+            bitmap.Render(root);
+
+            var file = Path.Combine(AppContext.BaseDirectory,
+                ReferenceEquals(window, _window) ? "render_main.png" : "render_session.png");
+            bitmap.Save(file, new PngBitmapEncoderOptions());
+
+            Program.Log("render: " + file + " (" + width + "x" + height + ")");
+            return "{\"ok\":true,\"path\":\"" + file.Replace("\\", "\\\\") +
+                   "\",\"width\":" + width + ",\"height\":" + height + "}";
+        }
+        catch (Exception ex)
+        {
+            Program.Log("render error: " + ex.Message);
+            return "{\"ok\":false,\"error\":\"" + ex.Message.Replace("\"", "'") + "\"}";
+        }
+    }
+
+    private static string State(Window window)
+    {
+        var p = window.Position;
+        var b = window.Bounds;
+        return "{\"ok\":true,\"x\":" + p.X + ",\"y\":" + p.Y +
+               ",\"width\":" + (int)b.Width + ",\"height\":" + (int)b.Height +
+               ",\"state\":\"" + window.WindowState + "\"" +
+               ",\"visible\":" + (window.IsVisible ? "true" : "false") +
+               ",\"look\":" + (_vm?.LookJson() ?? "{}") + "}";
+    }
+
+    /// Тексты шапки: натуральная ширина против места в раскладке. Если натуральная
+    /// ширина больше — текст обрезан (многоточие или клип), это провал проверки.
+    private static string HeaderJson(Window window)
+    {
+        try
+        {
+            var header = window.FindControl<Border>("HeaderBar");
+            if (header is null) return "{\"ok\":false,\"error\":\"шапка не найдена\"}";
+
+            var texts = new List<object>();
+            foreach (var block in header.GetVisualDescendants().OfType<TextBlock>())
+            {
+                if (!block.IsEffectivelyVisible) continue;
+                var text = block.Text ?? "";
+                if (text.Length == 0) continue;
+
+                var formatted = new FormattedText(text, CultureInfo.CurrentUICulture,
+                    FlowDirection.LeftToRight,
+                    new Typeface(block.FontFamily, block.FontStyle, block.FontWeight, block.FontStretch),
+                    block.FontSize, Brushes.Black);
+                var natural = formatted.WidthIncludingTrailingWhitespace;
+                var pos = block.TranslatePoint(new Point(0, 0), header);
+
+                texts.Add(new
+                {
+                    text,
+                    x = Math.Round(pos?.X ?? -1, 1),
+                    y = Math.Round(pos?.Y ?? -1, 1),
+                    w = Math.Round(block.Bounds.Width, 1),
+                    h = Math.Round(block.Bounds.Height, 1),
+                    natural = Math.Round(natural, 1),
+                    fit = natural <= block.Bounds.Width + 0.75,
+                    trimming = block.TextTrimming.ToString(),
+                    clipped = pos is null || pos.Value.X < -0.5 || pos.Value.Y < -0.5
+                              || pos.Value.X + block.Bounds.Width > header.Bounds.Width + 0.5
+                              || pos.Value.Y + block.Bounds.Height > header.Bounds.Height + 0.5
+                });
+            }
+
+            // Контурные значки панели инструментов: владелец, геометрия, отсутствие заливки,
+            // толщина обводки и размер. Нужно, чтобы живая проверка не полагалась только на глаз.
+            var toolbar = window.FindControl<ContentControl>("HeaderCenterHost");
+            var paths = new List<object>();
+            foreach (var shape in header.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>())
+            {
+                if (!shape.IsEffectivelyVisible) continue;
+                if (toolbar is null || !shape.GetVisualAncestors().Contains(toolbar)) continue;
+                var ownerButton = shape.GetVisualAncestors().OfType<Button>().FirstOrDefault();
+                paths.Add(new
+                {
+                    toolbar = true,
+                    owner = ownerButton is null ? "" : string.Join(" ", ownerButton.Classes),
+                    fill_none = shape.Fill is null,
+                    stroke_thickness = double.IsFinite(shape.StrokeThickness) ? shape.StrokeThickness : 0,
+                    w = double.IsFinite(shape.Width) ? shape.Width : 0,
+                    h = double.IsFinite(shape.Height) ? shape.Height : 0,
+                    stroke = shape.Stroke?.ToString() ?? "",
+                    data = shape.Data?.ToString() ?? ""
+                });
+            }
+
+            return JsonSerializer.Serialize(new
+            {
+                ok = true,
+                window = window.GetType().Name,
+                header_w = Math.Round(header.Bounds.Width, 1),
+                header_h = Math.Round(header.Bounds.Height, 1),
+                texts,
+                paths
+            });
+        }
+        catch (Exception ex)
+        {
+            return "{\"ok\":false,\"error\":\"" + ex.Message.Replace("\"", "'") + "\"}";
+        }
+    }
+
+    /// Значки доступа в карточках ПК: какой виден (мышь/глаз), его штрих, заливка
+    /// и смещение геометрического центра от центра кнопки.
+    private static string AccessIconsJson()
+    {
+        try
+        {
+            if (_window is not MainWindow main) return "{\"ok\":false,\"error\":\"нет главного окна\"}";
+
+            var icons = new List<object>();
+            foreach (var button in main.GetVisualDescendants().OfType<Button>()
+                         .Where(b => b.Classes.Contains("accessMode")))
+            {
+                var device = button.DataContext as DeviceItemViewModel;
+                var shape = button.GetVisualDescendants()
+                    .OfType<Avalonia.Controls.Shapes.Path>()
+                    .FirstOrDefault(p => p.IsEffectivelyVisible);
+                if (shape?.Data is null) continue;
+
+                var geometry = shape.Data.Bounds;
+                var matrix = shape.TransformToVisual(button);
+                if (matrix is null) continue;
+                var m = matrix.Value;
+                double minX = double.MaxValue, minY = double.MaxValue;
+                double maxX = double.MinValue, maxY = double.MinValue;
+                foreach (var (gx, gy) in new[]
+                         {
+                             (geometry.X, geometry.Y),
+                             (geometry.Right, geometry.Y),
+                             (geometry.X, geometry.Bottom),
+                             (geometry.Right, geometry.Bottom)
+                         })
+                {
+                    var tx = gx * m.M11 + gy * m.M21 + m.M31;
+                    var ty = gx * m.M12 + gy * m.M22 + m.M32;
+                    minX = Math.Min(minX, tx);
+                    maxX = Math.Max(maxX, tx);
+                    minY = Math.Min(minY, ty);
+                    maxY = Math.Max(maxY, ty);
+                }
+
+                icons.Add(new
+                {
+                    device = device?.Name ?? "",
+                    full_access = device?.IsFullAccess ?? false,
+                    view_only_class = button.Classes.Contains("viewOnly"),
+                    button_w = Math.Round(button.Bounds.Width, 2),
+                    button_h = Math.Round(button.Bounds.Height, 2),
+                    background = button.Background?.ToString() ?? "",
+                    stroke = shape.StrokeThickness,
+                    fill_none = shape.Fill is null,
+                    path_w = double.IsFinite(shape.Width) ? shape.Width : 0,
+                    path_h = double.IsFinite(shape.Height) ? shape.Height : 0,
+                    ink_w = Math.Round(maxX - minX, 2),
+                    ink_h = Math.Round(maxY - minY, 2),
+                    dx = Math.Round((minX + maxX) / 2 - button.Bounds.Width / 2, 2),
+                    dy = Math.Round((minY + maxY) / 2 - button.Bounds.Height / 2, 2)
+                });
+            }
+
+            return JsonSerializer.Serialize(new { ok = true, accent = ThemeManager.Current.Accent, icons });
+        }
+        catch (Exception ex)
+        {
+            return "{\"ok\":false,\"error\":\"" + ex.Message.Replace("\"", "'") + "\"}";
+        }
+    }
+
+    /// Нарисовать панель файлов в PNG. Чтобы стили и шаблоны применились,
+    /// панель на секунду ставится в окно за пределами экрана, затем снимается.
+    private static void RenderFilesPanel()
+    {
+        try
+        {
+            const int width = 1400;
+            const int height = 820;
+
+            if (_clipboard is null) return;
+
+            var view = new ExplorerView(_clipboard);
+
+            var host = new Window
+            {
+                Content = view,
+                Width = width,
+                Height = height,
+                Position = new PixelPoint(-4000, -4000),
+                WindowDecorations = Avalonia.Controls.WindowDecorations.None,
+                ShowInTaskbar = false
+            };
+
+            host.Show();
+
+            DispatcherTimer.RunOnce(() =>
+            {
+                try
+                {
+                    var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(
+                        new Avalonia.PixelSize(width, height), new Avalonia.Vector(96, 96));
+
+                    bitmap.Render(view);
+
+                    var file = Path.Combine(AppContext.BaseDirectory, "files_panel.png");
+                    // Новый способ сохранения: параметры кодировщика вместо числа качества (устарело в Avalonia 12).
+                    bitmap.Save(file, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+
+                    Program.Log("render: " + file);
+                }
+                catch (Exception ex)
+                {
+                    Program.Log("render error: " + ex.Message);
+                }
+                finally
+                {
+                    try { host.Close(); } catch { }
+                }
+            }, TimeSpan.FromSeconds(1.5));
+        }
+        catch (Exception ex)
+        {
+            Program.Log("render start: " + ex.Message);
+        }
+    }
+
+    /// Снимок всего окна — средствами Avalonia, без внешних зависимостей.
+    private static string Screenshot(Window window)
+    {
+        try
+        {
+            var width = (int)Math.Round(window.Bounds.Width);
+            var height = (int)Math.Round(window.Bounds.Height);
+            if (width <= 0 || height <= 0)
+                return "{\"ok\":false,\"error\":\"окно ещё не разложено\"}";
+
+            // Снимаем ВСЁ окно вместе с нарисованной панелью: PrintWindow + BMP (без внешних пакетов).
+            var file = Path.Combine(AppContext.BaseDirectory, "screenshot.bmp");
+            var handle = window.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (handle == IntPtr.Zero) return "{\"ok\":false,\"error\":\"нет окна\"}";
+
+            if (!Shot.CaptureScreen(handle, file))
+                return "{\"ok\":false,\"error\":\"не удалось снять окно\"}";
+
+            Program.Log("screenshot: " + file + " (" + width + "x" + height + ")");
+            return "{\"ok\":true,\"path\":\"" + file.Replace("\\", "\\\\") + "\",\"width\":" + width + ",\"height\":" + height + "}";
+        }
+        catch (Exception ex)
+        {
+            Program.Log("screenshot error: " + ex.Message);
+            return "{\"ok\":false,\"error\":\"" + ex.Message.Replace("\"", "'") + "\"}";
+        }
+    }
+}

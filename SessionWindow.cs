@@ -1,0 +1,737 @@
+/* MIT License · Copyright (c) 2026 Elena Me, SiaGlobe, SiaPLC. Source: http://siaplc.ru · Part of SIA GLOBE Ecosystem. · MANIFEST-CODE-MIT */
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Net;
+using System.Net.Sockets;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Data;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Microsoft.Extensions.DependencyInjection;
+using SiaButtonKit;
+using SiaDeskClient.Services;
+using SiaDeskClient.Ui;
+using SiaDeskClient.ViewModels;
+using Path = Avalonia.Controls.Shapes.Path;
+
+namespace SiaDeskClient;
+
+/// <summary>
+/// Окно сессии по Стандарту №2: шапка SiaBlank от StandardWindow, под ней — строка
+/// управления сеансом. Все формы (связь, команды, квадраты, передача, файлы) живут
+/// внутри этого окна; цвета и скругления берутся только из активной темы.
+/// </summary>
+public sealed class SessionWindow : StandardWindow
+{
+    private const double StandardHeaderHeight = 56;
+
+    // Контурные значки Стандарта №1: поле 24×24, stroke-width 1.75, fill="none".
+    // Глаз и мышь — вписанные в 24×24 с центром (12,12): поле 24, отступы симметричны.
+    private const string EyeGlyph =
+        "M0 12C2.4 6.72 6.96 3 12 3C17.04 3 21.6 6.72 24 12C21.6 17.28 17.04 21 12 21" +
+        "C6.96 21 2.4 17.28 0 12Z M15.6 12A3.6 3.6 0 1 1 8.4 12A3.6 3.6 0 1 1 15.6 12Z";
+    private const string MouseGlyph =
+        "M12 0a8.4 8.4 0 0 0-8.4 8.4v7.2a8.4 8.4 0 0 0 16.8 0V8.4A8.4 8.4 0 0 0 12 0z M12 4.8v4.8";
+    private const string FolderGlyph =
+        "M22,19a2,2 0 0 1 -2,2H4a2,2 0 0 1 -2,-2V5a2,2 0 0 1 2,-2h5l2,3h9a2,2 0 0 1 2,2z";
+    private const string MonitorGlyph = "M3,5H21V17H3V5 M8,21H16 M12,17V21";
+    private const string TilesGlyph =
+        "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z";
+    // Контурный значок инспектора: планшет буфера со строками, поле 24×24.
+    private const string InspectorGlyph =
+        "M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2 " +
+        "M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1H9z M9 12h6 M9 16h6";
+    private const string GearGlyph =
+        "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73" +
+        "l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73" +
+        "l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0" +
+        " 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73" +
+        "l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73" +
+        "l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z";
+
+    private readonly Border _grip;
+    private readonly SessionViewModel _vm;
+    private readonly ClipboardViewModel _clipboard;
+    private readonly IClipboardService _clipService;
+    private readonly IScreenService _screen;
+    private readonly IIpService? _ip;
+    private readonly ISessionRegistry? _registry;
+    private readonly List<(Control Control, string Key)> _tips = new();
+    private string _localizedLanguage;
+
+    // Подпись шапки: имя удалённого ПК и адрес с названием подключения.
+    private readonly string _hostAddr = "";
+    private readonly int _hostPort;
+    private readonly string _connName = "";
+    private string _remotePcName = "";
+
+    // Панель сессии: значки по центру, выбор монитора — иконками.
+    private readonly StackPanel _monitorHost = new()
+    {
+        Orientation = Orientation.Horizontal,
+        Spacing = 6,
+        VerticalAlignment = VerticalAlignment.Center
+    };
+
+    private Border? _headerBar;
+    private readonly Control _sessionBar;
+    private Button? _modeButton;
+
+    // Кадр сессии: нужен кнопке «Растянуть» — она меняет только посадку кадра в окно.
+    private SessionView? _view;
+    private Button? _stretchTool;
+    private StreamSettingsWindow? _streamSettings;
+
+    // Панель файлов (сервер слева, клиент справа) — живёт прямо в окне подключения.
+    private ExplorerView? _files;
+    private Grid? _root;
+    private bool _panelCollapsed;
+
+    // Режим «поверх панели задач»: пока панель сессии свёрнута, окно занимает
+    // весь экран и держит верхний слой, уступая его открытому меню/«Пуску».
+    private DispatcherTimer? _layerTimer;
+    private bool _cover;
+
+    public SessionWindow(string host, int port, string login, string password, string deviceKey, string access, string deviceName, bool stretch = false)
+    {
+        _hostAddr = host;
+        _hostPort = port;
+        _connName = deviceName;
+        _localizedLanguage = Localizer.Instance.Language;
+
+        _registry = Program.Services?.GetService(typeof(ISessionRegistry)) as ISessionRegistry;
+        _screen = Program.Services!.GetRequiredService<IScreenService>();
+        _ip = Program.Services!.GetService(typeof(IIpService)) as IIpService;
+        _clipboard = Program.Services!.GetRequiredService<ClipboardViewModel>();
+        _clipService = Program.Services!.GetRequiredService<IClipboardService>();
+
+        // Окно остаётся обычным большим окном Стандарта №2; сеанс открывается развёрнутым.
+        SetFormSize(1440, 900, 1180, 640);
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        WindowState = WindowState.Maximized;
+
+        // Состояние сессии — в модели; кадры и ввод остаются у вида.
+        _vm = new SessionViewModel(
+            new SessionRequest(deviceName, host, port, login, password, deviceKey, access != "view"),
+            _screen,
+            Program.Services!.GetRequiredService<IClipboardService>(),
+            Program.Services!.GetRequiredService<ILogger>(),
+            _clipboard);
+
+        var view = new SessionView(_vm);
+        _view = view;
+        // В окне активного подключения в тонкой полосе — сразу оба ID.
+        SetInstanceInfoProviders(SessionIdentityText, SessionIdentityCopy);
+        _clipService.PassportStateChanged += OnPassportStateChanged;
+
+        // У подключения своя настройка «Растягивать кадр»: у каждого ПК по-своему.
+        if (stretch) view.SetStretchWide(true);
+
+        // Вошли — уточняем имя ПК в подписи (служба точно на связи).
+        _vm.Connected += () => _ = LoadRemotePcAsync();
+
+        // Панель файлов — команда модели, окно только показывает её внутри себя.
+        _vm.FilesRequested += ToggleFiles;
+
+        _headerBar = this.FindControl<Border>("HeaderBar");
+        _sessionBar = BuildSessionBar();
+
+        // Кнопка «свернуть панель» возвращается треугольником вверху окна.
+        _grip = new Border
+        {
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(10, 4, 10, 6),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            Cursor = new Cursor(StandardCursorType.Hand),
+            IsVisible = false,
+            Child = Triangle()
+        };
+        _tips.Add((_grip, "session.tool.show_panel"));
+        _grip.PointerPressed += (_, e) =>
+        {
+            e.Handled = true;
+            SetPanelCollapsed(false);
+        };
+
+        // Отдельной второй панели нет: кнопки сеанса живут по центру первой шапки SiaBlank.
+        // При сворачивании панели скрывается шапка вместе с ними, кадр занимает всё окно.
+        var root = new Grid();
+        root.Children.Add(view);
+        root.Children.Add(_grip);
+        _root = root;
+        SetBody(root);
+        SetHeaderCenter(_sessionBar);
+        // Справа в шапке — только системные кнопки окна: текстового бейджа режима нет.
+
+        _vm.MonitorButtons.CollectionChanged += (_, _) => RebuildMonitorButtons();
+        _vm.PropertyChanged += OnViewModelPropertyChanged;
+        RebuildMonitorButtons();
+
+        // Один ПК — одно окно подключения: адрес запоминаем, повторный клик по плитке поднимет это окно.
+        _registry?.Register(_hostAddr, _hostPort, this);
+
+        TileSettings.Changed += RefreshIdentity;
+        SiaSettingsKit.SettingsKit.Changed += OnSettingsChanged;
+        Localizer.Instance.PropertyChanged += OnLocalizerChanged;
+
+        Closed += (_, _) =>
+        {
+            StopCover();
+            _registry?.Unregister(this);
+            TileSettings.Changed -= RefreshIdentity;
+            SiaSettingsKit.SettingsKit.Changed -= OnSettingsChanged;
+            Localizer.Instance.PropertyChanged -= OnLocalizerChanged;
+            _clipService.PassportStateChanged -= OnPassportStateChanged;
+            _vm.Dispose();
+            _streamSettings?.Close();
+        };
+
+        // Первичная раскладка подписей и подсказок — уже на нужном языке.
+        ApplyLocalization();
+
+        // Имя удалённого ПК спросим сразу: оно уточнит шапку окна.
+        _ = LoadRemotePcAsync();
+    }
+
+    /// Открыть «Доп настройки» — отдельное перемещаемое окно, а не форма внутри сессии.
+    private void OpenStreamSettings()
+    {
+        if (_streamSettings is { IsVisible: true })
+        {
+            _streamSettings.Activate();
+            return;
+        }
+
+        _streamSettings = new StreamSettingsWindow();
+        _streamSettings.Show();
+    }
+
+    // ---------------------------------------------------------------- панель
+
+    /// Блок управления сеансом в центре первой шапки SiaBlank: кнопка режима (глаз/мышь),
+    /// сворачивание, растягивание, монитор, проводник, сетка, настройки и команды.
+    /// Справа в шапке — только системные кнопки окна.
+    private Control BuildSessionBar()
+    {
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        actions.Children.Add(ModeButton());
+
+        actions.Children.Add(Tool(
+            Icons.Expand,
+            "session.tool.collapse",
+            TogglePanel));
+
+        // «Растянуть» — слева от монитора: кадр ложится на всю ширину окна,
+        // когда пропорции оставляют поля и мешают работать.
+        _stretchTool = Tool(Icons.Stretch, null, ToggleStretch);
+        actions.Children.Add(_stretchTool);
+
+        actions.Children.Add(IconField(MonitorGlyph, "session.tool.monitor_field"));
+        actions.Children.Add(_monitorHost);
+
+        actions.Children.Add(Tool(
+            FolderGlyph,
+            "session.tool.folder",
+            () => _vm.ShowFilesCommand.Execute(null)));
+
+        actions.Children.Add(Tool(
+            InspectorGlyph,
+            "session.tool.inspector",
+            () => _clipboard.ToggleInspectorCommand.Execute(null)));
+
+        actions.Children.Add(Tool(
+            TilesGlyph,
+            "session.tool.tiles",
+            OpenStreamSettings));
+
+        actions.Children.Add(Tool(
+            GearGlyph,
+            "session.tool.gear",
+            () => ApplicationSettingsWindow.ShowSingleton(this)));
+
+        actions.Children.Add(Tool(
+            Icons.Commands,
+            "session.tool.commands",
+            () => _vm.ShowCommandsCommand.Execute(null)));
+
+        actions.Margin = new Thickness(0);
+        return actions;
+    }
+
+    /// Кнопка режима: единый акцентный элемент в ряду инструментов.
+    /// Иконка — контурный глаз для просмотра или мышь для управления; подсказка локализована.
+    private Button ModeButton()
+    {
+        var button = new Button
+        {
+            Command = _vm.ToggleControlCommand
+        };
+        button.Classes.Add("modeButton");
+        ToolTip.SetShowOnDisabled(button, true);
+        _modeButton = button;
+        UpdateModeButton();
+        return button;
+    }
+
+    /// Обновить иконку, активность и подсказку кнопки режима при входе, смене прав или языка.
+    private void UpdateModeButton()
+    {
+        if (_modeButton is null) return;
+
+        // Цвет — только у ограничения (глаз). Штатное управление (мышь) — нейтральная
+        // контурная кнопка, как соседние: TextBrush в светлых темах и в VECTRA-9.
+        var viewOnly = !_vm.ControlOn;
+        if (viewOnly)
+        {
+            if (!_modeButton.Classes.Contains("viewOnly")) _modeButton.Classes.Add("viewOnly");
+        }
+        else
+        {
+            _modeButton.Classes.Remove("viewOnly");
+        }
+
+        _modeButton.Content = Glyph(
+            viewOnly ? EyeGlyph : MouseGlyph,
+            viewOnly ? "FlLogoFgBrush" : "FlTextBrush",
+            Stretch.None);
+        _modeButton.Cursor = new Cursor(_vm.CanControl ? StandardCursorType.Hand : StandardCursorType.Arrow);
+
+        var tipKey = _vm.ControlOn
+            ? "session.control.control_tip"
+            : _vm.CanControl ? "session.control.view_tip" : "session.control.locked_tip";
+        ToolTip.SetTip(_modeButton, Localizer.Instance[tipKey]);
+    }
+
+    /// Квадратное поле с иконкой — не кнопка: используется для метки монитора.
+    private Border IconField(string data, string tipKey)
+    {
+        var field = new Border
+        {
+            Width = 36,
+            Height = 36,
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center,
+            Focusable = false,
+            Child = Glyph(data)
+        };
+        field.Themed(Border.CornerRadiusProperty, "FlButtonRadius");
+        field.Themed(Border.BackgroundProperty, "FlPanelAltBrush");
+        field.Themed(Border.BorderBrushProperty, "FlLineBrush");
+        _tips.Add((field, tipKey));
+        return field;
+    }
+
+    /// Контурный значок Стандарта №1: поле 24×24, stroke-width 1.75, fill="none".
+    /// Режим Stretch.None используется для заранее центрированных путей глаза и мыши.
+    private static Path Glyph(string data, string brushKey = "FlTextBrush",
+        Stretch stretch = Stretch.Uniform)
+    {
+        var path = new Path
+        {
+            Data = Geometry.Parse(data),
+            Stretch = stretch,
+            Width = 24,
+            Height = 24,
+            Fill = null,
+            StrokeThickness = 1.75,
+            StrokeLineCap = PenLineCap.Round,
+            StrokeJoin = PenLineJoin.Round,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        path.Themed(Path.StrokeProperty, brushKey);
+
+        return path;
+    }
+
+    /// Кнопка строки сеанса по стилю SiaBlank: ghost-подложка из темы, контурный значок.
+    private Button Tool(string data, string? tipKey, Action click)
+    {
+        var button = new Button
+        {
+            Width = 36,
+            Height = 36,
+            MinHeight = 0,
+            Padding = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Cursor = new Cursor(StandardCursorType.Hand),
+            Content = Glyph(data)
+        };
+        button.Classes.Add("ghost");
+        button.Click += (_, _) => click();
+
+        if (tipKey is not null) _tips.Add((button, tipKey));
+        return button;
+    }
+
+    // ---------------------------------------------------------------- подписи и язык
+
+    private void OnLocalizerChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        var language = Localizer.Instance.Language;
+        if (language == _localizedLanguage) return;
+        _localizedLanguage = language;
+        Dispatcher.UIThread.Post(ApplyLocalization);
+    }
+
+    /// Подсказки, шапка и кнопки мониторов — на текущем языке.
+    private void ApplyLocalization()
+    {
+        var loc = Localizer.Instance;
+        foreach (var (control, key) in _tips)
+            ToolTip.SetTip(control, loc[key]);
+
+        UpdateStretchTip();
+        UpdateModeButton();
+        RefreshIdentity();
+        RebuildMonitorButtons();
+    }
+
+    private void UpdateStretchTip()
+    {
+        if (_stretchTool is null) return;
+        var key = _view is { StretchWide: true } ? "session.tool.stretch_restore" : "session.tool.stretch";
+        ToolTip.SetTip(_stretchTool, Localizer.Instance[key]);
+    }
+
+    /// Маска или язык переключились во время сеанса — обновить шапку и подпись.
+    private void RefreshIdentity()
+    {
+        SetHeaderLiteral(WindowTitle(), WindowSubtitle());
+        RefreshInstanceInfo();
+    }
+
+    private void OnPassportStateChanged() => Dispatcher.UIThread.Post(RefreshInstanceInfo);
+
+    private string SessionIdentityText()
+    {
+        var server = _clipService.ConnectedServerInstanceId;
+        return Localizer.Instance.Format("instance.session_ids_fmt", AppInfo.InstanceId,
+            server.Length > 0 ? server : "—");
+    }
+
+    private string SessionIdentityCopy()
+    {
+        var server = _clipService.ConnectedServerInstanceId;
+        return AppInfo.InstanceId + (server.Length > 0 ? "  |  " + server : "");
+    }
+
+    private string WindowTitle()
+    {
+        var name = string.IsNullOrWhiteSpace(_remotePcName) ? AddressText() : _remotePcName.Trim();
+        return Localizer.Instance.Format("session.window.title_fmt", AppInfo.Name, name);
+    }
+
+    private string WindowSubtitle()
+    {
+        var conn = string.IsNullOrWhiteSpace(_connName)
+            ? Localizer.Instance["session.connection_fallback"]
+            : _connName.Trim();
+        return Localizer.Instance.Format("session.subtitle_fmt", AddressText(), conn);
+    }
+
+    private string AddressText()
+    {
+        var host = DisplayHost();
+        return TileSettings.Mask ? Masking.Ip(host) : host;
+    }
+
+    /// Адрес, к которому реально подключаемся: для localhost показываем
+    /// сетевой IP этого ПК, для имени — первый IPv4 из DNS.
+    private string DisplayHost()
+    {
+        var host = _hostAddr.Trim();
+
+        if (host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || host == "::1")
+        {
+            var local = _ip?.LocalIp() ?? "";
+            if (!string.IsNullOrWhiteSpace(local)) return local;
+        }
+
+        if (IPAddress.TryParse(host, out var literal))
+        {
+            return IPAddress.IsLoopback(literal) ? host : literal.ToString();
+        }
+
+        try
+        {
+            foreach (var address in Dns.GetHostAddresses(host))
+            {
+                if (address.AddressFamily == AddressFamily.InterNetwork
+                    && !IPAddress.IsLoopback(address))
+                {
+                    return address.ToString();
+                }
+            }
+        }
+        catch
+        {
+            // Имя не разрешилось — показываем то, что ввёл пользователь.
+        }
+
+        return host;
+    }
+
+    /// Растянуть кадр по ширине окна или вернуть пропорции.
+    private void ToggleStretch()
+    {
+        if (_view is null) return;
+
+        _view.SetStretchWide(!_view.StretchWide);
+        UpdateStretchTip();
+    }
+
+    /// Кнопки мониторов: «1», «2», «Все». Один экран — одна иконка, два — три.
+    private void RebuildMonitorButtons()
+    {
+        _monitorHost.Children.Clear();
+
+        var loc = Localizer.Instance;
+        foreach (var choice in _vm.MonitorButtons)
+        {
+            var index = choice.Index;
+            var active = _vm.Monitor == index;
+
+            var label = new TextBlock
+            {
+                Text = choice.Label,
+                FontSize = 15,
+                FontWeight = FontWeight.Bold,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            label.Themed(TextBlock.ForegroundProperty, active ? "FlPrimaryFgBrush" : "FlTextBrush");
+
+            var button = new Button
+            {
+                Width = 36,
+                Height = 36,
+                MinHeight = 0,
+                Padding = new Thickness(0),
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Cursor = new Cursor(StandardCursorType.Hand),
+                Content = label,
+                Command = _vm.SelectMonitorCommand,
+                CommandParameter = index
+            };
+            button.Classes.Add(active ? "primary" : "ghost");
+            ToolTip.SetTip(button, index == 0
+                ? loc["session.monitor.all_tip"]
+                : loc.Format("session.monitor.tip_fmt", index));
+            _monitorHost.Children.Add(button);
+        }
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SessionViewModel.Monitor))
+        {
+            RebuildMonitorButtons();
+            return;
+        }
+
+        if (e.PropertyName is nameof(SessionViewModel.ControlOn) or nameof(SessionViewModel.CanControl))
+            UpdateModeButton();
+    }
+
+    // ---------------------------------------------------------------- панель файлов
+
+    /// Спросить у службы имя удалённого ПК и обновить шапку окна.
+    private async System.Threading.Tasks.Task LoadRemotePcAsync()
+    {
+        var pc = await _screen.GetPcNameAsync(_hostAddr, _hostPort);
+        if (pc.Length == 0) return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            _remotePcName = pc.Trim();
+            RefreshIdentity();
+        });
+    }
+
+    /// <summary>Настройки поменяли — открытый проводник пересобираем с новым шрифтом.</summary>
+    private void OnSettingsChanged(SiaSettingsKit.UiSettings ui)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_files is not { IsVisible: true } || _root is null) return;
+            _files.IsVisible = false;
+            _root.Children.Remove(_files);
+            _files = null;
+            ToggleFiles();
+        });
+    }
+
+    /// Показать/скрыть панель файлов внутри окна подключения.
+    public void ToggleFiles()
+    {
+        if (_root is null) return;
+
+        if (_files is null)
+        {
+            _files = new ExplorerView(_clipboard) { IsVisible = false };
+            _files.CloseRequested += () => { if (_files is not null) _files.IsVisible = false; };
+            _root.Children.Add(_files);
+        }
+
+        _files.IsVisible = !_files.IsVisible;
+
+        // Каждое открытие — свежие данные: на сервере могли удалить файлы.
+        if (_files.IsVisible) _files.Refresh();
+    }
+
+    // Диагностика локального API для проверки шапки без реального подключения.
+
+    public void SetControlModeForTest(bool canControl, bool controlOn)
+        => _vm.SetControlStateForTest(canControl, controlOn);
+
+    public void ToggleControlModeForTest() => _vm.ToggleControlCommand.Execute(null);
+
+    public string ModeStatusJson()
+    {
+        var title = System.Text.Json.JsonSerializer.Serialize(_vm.ControlTitle);
+        var icon = System.Text.Json.JsonSerializer.Serialize(_vm.ControlOn ? "mouse" : "eye");
+        var tip = System.Text.Json.JsonSerializer.Serialize(
+            _modeButton is null ? "" : ToolTip.GetTip(_modeButton)?.ToString() ?? "");
+        var background = System.Text.Json.JsonSerializer.Serialize(
+            _modeButton?.Background?.ToString() ?? "");
+        var iconStroke = System.Text.Json.JsonSerializer.Serialize(
+            (_modeButton?.Content as Path)?.Stroke?.ToString() ?? "");
+        return "{\"ok\":true,\"can_control\":" + (_vm.CanControl ? "true" : "false") +
+               ",\"control_on\":" + (_vm.ControlOn ? "true" : "false") +
+               ",\"button_icon\":" + icon +
+               ",\"view_only_class\":" + (_modeButton?.Classes.Contains("viewOnly") == true ? "true" : "false") +
+               ",\"background\":" + background +
+               ",\"icon_stroke\":" + iconStroke +
+               ",\"tooltip\":" + tip +
+               ",\"title\":" + title + "}";
+    }
+
+    /// Состояние панели файлов для проверки через API.
+    public ExplorerView? FilesView => _files;
+
+    /// Свернуть/развернуть панель управления (шапка и строка сеанса), окно остаётся на месте.
+    private void TogglePanel()
+    {
+        SetPanelCollapsed(!_panelCollapsed);
+    }
+
+    private void SetChromeVisible(bool visible)
+    {
+        if (_headerBar is not null) _headerBar.IsVisible = visible;
+        _sessionBar.IsVisible = visible;
+    }
+
+    /// Панель свёрнута — полный экран поверх панели задач; развернута — обычный режим.
+    private void SetPanelCollapsed(bool collapsed)
+    {
+        _panelCollapsed = collapsed;
+
+        if (collapsed)
+        {
+            SetChromeVisible(false);
+            _grip.IsVisible = true;
+            SetCover(true);
+        }
+        else
+        {
+            _grip.IsVisible = false;
+            SetChromeVisible(true);
+            SetCover(false);
+        }
+    }
+
+    /// Верхний слой и полный экран: панель задач остаётся под окном.
+    /// Таймер только уступает/возвращает слой, окно не двигает.
+    private void SetCover(bool on)
+    {
+        if (_cover == on) return;
+        _cover = on;
+
+        if (on)
+        {
+            // Панель свёрнута — окно без рамки и без шапки: иначе у верхней кромки
+            // проступает стандартная полоса окна с подписью и кнопками.
+            WindowDecorations = WindowDecorations.None;
+            ExtendClientAreaToDecorationsHint = false;
+            ExtendClientAreaTitleBarHeightHint = 0;
+            WindowState = WindowState.FullScreen;
+            Topmost = true;
+            _layerTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            _layerTimer.Tick -= OnLayerTick;
+            _layerTimer.Tick += OnLayerTick;
+            _layerTimer.Start();
+        }
+        else
+        {
+            StopCover();
+
+            // Сначала возвращаем рамку и шапку SiaBlank, и только потом разворачиваем окно:
+            // смена оформления сбрасывает состояние окна в обычное.
+            ExtendClientAreaToDecorationsHint = true;
+            ExtendClientAreaTitleBarHeightHint = StandardHeaderHeight;
+            WindowDecorations = WindowDecorations.BorderOnly;
+
+            WindowState = WindowState.Maximized;
+
+            // Windows применяет новый стиль не в тот же миг: повторяем разворот после раскладки,
+            // чтобы кнопка «свернуть/развернуть панель» не влияла на размер окна.
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_cover) return;
+                WindowState = WindowState.Maximized;
+                Activate();
+            }, DispatcherPriority.Background);
+        }
+    }
+
+    private void StopCover()
+    {
+        _cover = false;
+        if (_layerTimer is not null)
+        {
+            _layerTimer.Stop();
+            _layerTimer.Tick -= OnLayerTick;
+        }
+        Topmost = false;
+    }
+
+    private void OnLayerTick(object? sender, EventArgs e)
+    {
+        var yield = ShellLayer.IsShellInFront();
+        if (Topmost == yield) Topmost = !yield;
+    }
+
+    /// Маленький равнобедренный треугольник «показать панель» из токенов темы.
+    private static Path Triangle()
+    {
+        var triangle = new Path
+        {
+            Data = Geometry.Parse("M2,3 L20,3 L11,15 Z"),
+            StrokeThickness = 1.2,
+            StrokeJoin = PenLineJoin.Round,
+            Stretch = Stretch.None,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        triangle.Themed(Path.FillProperty, "FlMutedBrush");
+        triangle.Themed(Path.StrokeProperty, "FlTextBrush");
+        return triangle;
+    }
+}

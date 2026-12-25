@@ -1,0 +1,618 @@
+<!-- MIT License · Copyright (c) 2026 Elena Me · SiaPLC-AiStudio (SiaGlobe, SiaPLC) · Source: https://siaplc.ru · MANIFEST-CODE-MIT -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:SiaDeskClient.ViewModels"
+        xmlns:cv="clr-namespace:SiaDeskClient.Controls.Converters"
+        xmlns:beh="clr-namespace:SiaDeskClient.Controls.Behaviors"
+        xmlns:b="clr-namespace:SiaButtonKit;assembly=SiaButtonKit"
+        xmlns:ctrl="clr-namespace:SiaDeskClient"
+        xmlns:ui="using:SiaDeskClient.Ui"
+        x:Class="SiaDeskClient.MainWindow"
+        Title="{Binding Title}"
+        Width="1360" Height="800" MinWidth="1180" MinHeight="680"
+        WindowStartupLocation="CenterScreen" WindowState="Maximized"
+        WindowDecorations="BorderOnly" ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="62" TransparencyLevelHint="None"
+        FontFamily="{DynamicResource FlUiFont}" FontSize="15"
+        Background="{DynamicResource FlBgBrush}">
+
+  <Window.Resources>
+    <cv:BytesToImageConverter x:Key="ShotImage"/>
+    <cv:ZoomToTransformConverter x:Key="ZoomScale"/>
+    <cv:InverseBoolConverter x:Key="Not"/>
+  </Window.Resources>
+
+  <Window.Styles>
+    <!-- Кнопка-значок карточки: все цвета, толщины и радиусы — из активной темы. -->
+    <Style Selector="Button.icon">
+      <Setter Property="Width" Value="36"/>
+      <Setter Property="Height" Value="36"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1.5"/>
+      <Setter Property="Foreground" Value="{DynamicResource FlTextBrush}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.icon:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource FlAccentSoftBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource FlAccentBrush}"/>
+    </Style>
+    <!-- Кнопка доступа на плитке/в списке: акцентная только для ограничения «Только просмотр»;
+         полный доступ остаётся обычной контурной кнопкой, как соседние. -->
+    <Style Selector="Button.accessMode.viewOnly">
+      <Setter Property="Background" Value="{DynamicResource FlAccentBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource FlAccentBrush}"/>
+    </Style>
+    <Style Selector="Button.accessMode.viewOnly:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource FlAccentHoverBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource FlAccentHoverBrush}"/>
+    </Style>
+    <Style Selector="Button.accessMode.viewOnly:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource FlAccentHoverBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource FlAccentHoverBrush}"/>
+    </Style>
+    <!-- Стандарт №1: «Скрытие чувствительных данных». Активное состояние — тематическая подложка. -->
+    <Style Selector="Button.maskToggle.active /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource FlAccentSoftBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource FlAccentBrush}"/>
+    </Style>
+    <!-- Дерево папок при запуске раскрыто: видна вся иерархия. -->
+    <Style Selector="TreeViewItem">
+      <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+    </Style>
+    <!-- Выделение, состояние связи и приём папки при перетаскивании: только токены темы. -->
+    <Style Selector="ui|ThemeCard.tile">
+      <Setter Property="Stroke" Value="{DynamicResource FlBorderBrush}"/>
+      <Setter Property="StrokeThickness" Value="1"/>
+    </Style>
+    <Style Selector="ui|ThemeCard.tile.selected">
+      <Setter Property="Stroke" Value="{DynamicResource FlAccentBrush}"/>
+      <Setter Property="StrokeThickness" Value="2"/>
+    </Style>
+    <Style Selector="Border.tile">
+      <Setter Property="BorderBrush" Value="{DynamicResource FlBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="{DynamicResource FlCardThickness}"/>
+    </Style>
+    <Style Selector="Border.tile.selected">
+      <Setter Property="BorderBrush" Value="{DynamicResource FlAccentBrush}"/>
+      <Setter Property="BorderThickness" Value="{DynamicResource FlCardSelectedThickness}"/>
+    </Style>
+    <Style Selector="Ellipse.statusDot">
+      <Setter Property="Fill" Value="{DynamicResource FlMutedBrush}"/>
+    </Style>
+    <Style Selector="Ellipse.statusDot.online">
+      <Setter Property="Fill" Value="{DynamicResource FlGreenBrush}"/>
+    </Style>
+    <Style Selector="Ellipse.statusDot.offline">
+      <Setter Property="Fill" Value="{DynamicResource FlAlarmBrush}"/>
+    </Style>
+    <Style Selector="Border.folderDrop">
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Border.folderDrop.drop">
+      <Setter Property="Background" Value="{DynamicResource FlAccentSoftBrush}"/>
+    </Style>
+    <Style Selector="Button.footerLink">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="Foreground" Value="{DynamicResource FlAccentBrush}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+  </Window.Styles>
+
+  <Window.DataTemplates>
+    <!-- ПЛИТКА ПК: ThemeCard с HUD-уголками в VECTRA-9, чёткой рамкой 1px и акцентом 2px у выбранной. -->
+    <DataTemplate DataType="vm:DeviceItemViewModel">
+      <ui:ThemeCard Classes="card tile" Classes.selected="{Binding IsSelected}"
+                    Margin="{Binding CardOuterMargin}"
+                    Padding="{Binding CardInnerPadding}"
+                    Width="{Binding CardWidth}"
+                    MinHeight="{Binding CardMinHeight}"
+                    beh:TileDragBehavior.IsSource="True"
+                    beh:DoubleTapBehavior.Command="{Binding OpenCommand}">
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+          <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto"
+                Height="{Binding ActionSize}">
+            <!-- Два независимых состояния: ПК в сети и служба SiaDesk. Только цветные точки, без подложек. -->
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="4,0,0,0">
+              <Ellipse Classes="statusDot" Classes.online="{Binding IsReachableActive}" Classes.offline="{Binding IsReachableOffline}"
+                       Width="{Binding DotSize}" Height="{Binding DotSize}"
+                       VerticalAlignment="Center"
+                       ToolTip.Tip="{Binding Loc[main.tile_online_tip], RelativeSource={RelativeSource AncestorType=Window}}"/>
+              <Ellipse Classes="statusDot" Classes.online="{Binding IsOnlineActive}" Classes.offline="{Binding IsOffline}"
+                       Width="{Binding DotSize}" Height="{Binding DotSize}"
+                       VerticalAlignment="Center"
+                       ToolTip.Tip="{Binding Loc[main.tile_service_tip], RelativeSource={RelativeSource AncestorType=Window}}"/>
+            </StackPanel>
+            <Button Grid.Column="2" Classes="icon"
+                    Width="{Binding ActionSize}" Height="{Binding ActionSize}" Padding="0"
+                    IsVisible="{Binding ShowTileButtons}"
+                    Command="{Binding TakeShotCommand}"
+                    ToolTip.Tip="{Binding Loc[main.tile_photo_tip], RelativeSource={RelativeSource AncestorType=Window}}">
+              <Path Data="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"
+                    Fill="Transparent" Stroke="{DynamicResource FlTextBrush}" StrokeThickness="1.75"
+                    StrokeLineCap="Round" StrokeJoin="Round"
+                    Width="{Binding ActionGlyph}" Height="{Binding ActionGlyph}" Stretch="Uniform"/>
+            </Button>
+            <Button Grid.Column="3" Classes="icon accessMode"
+                    Classes.viewOnly="{Binding IsFullAccess, Converter={StaticResource Not}}"
+                    Width="{Binding ActionSize}" Height="{Binding ActionSize}" Padding="0"
+                    IsVisible="{Binding ShowTileButtons}"
+                    Command="{Binding ToggleAccessCommand}"
+                    ToolTip.Tip="{Binding Loc[main.tile_access_tip], RelativeSource={RelativeSource AncestorType=Window}}">
+              <Panel>
+                <!-- Мышь: центрированная геометрия 24×24, симметричные отступы слева/справа. -->
+                <Viewbox Width="{Binding ActionGlyph}" Height="{Binding ActionGlyph}"
+                         Stretch="Uniform" ClipToBounds="False"
+                         HorizontalAlignment="Center" VerticalAlignment="Center"
+                         IsVisible="{Binding IsFullAccess}">
+                  <Canvas Width="24" Height="24" ClipToBounds="False">
+                    <Path Data="M12 0a8.4 8.4 0 0 0-8.4 8.4v7.2a8.4 8.4 0 0 0 16.8 0V8.4A8.4 8.4 0 0 0 12 0z M12 4.8v4.8"
+                          Stroke="{DynamicResource FlTextBrush}" StrokeThickness="1.75"
+                          StrokeLineCap="Round" StrokeJoin="Round"
+                          Width="24" Height="24" Stretch="None"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Canvas>
+                </Viewbox>
+                <!-- Глаз ограничения: тот же центр 24×24, акцентный фон и контрастный знак. -->
+                <Viewbox Width="{Binding ActionGlyph}" Height="{Binding ActionGlyph}"
+                         Stretch="Uniform" ClipToBounds="False"
+                         HorizontalAlignment="Center" VerticalAlignment="Center"
+                         IsVisible="{Binding IsFullAccess, Converter={StaticResource Not}}">
+                  <Canvas Width="24" Height="24" ClipToBounds="False">
+                    <Path Data="M0 12C2.4 6.72 6.96 3 12 3C17.04 3 21.6 6.72 24 12C21.6 17.28 17.04 21 12 21C6.96 21 2.4 17.28 0 12Z M15.6 12A3.6 3.6 0 1 1 8.4 12A3.6 3.6 0 1 1 15.6 12Z"
+                          Stroke="{DynamicResource FlLogoFgBrush}" StrokeThickness="1.75"
+                          StrokeLineCap="Round" StrokeJoin="Round"
+                          Width="24" Height="24" Stretch="None"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Canvas>
+                </Viewbox>
+              </Panel>
+            </Button>
+            <Button Grid.Column="4" Classes="icon"
+                    Width="{Binding ActionSize}" Height="{Binding ActionSize}" Padding="0"
+                    IsVisible="{Binding ShowTileButtons}"
+                    Command="{Binding SettingsCommand}"
+                    ToolTip.Tip="{Binding Loc[main.tile_settings_tip], RelativeSource={RelativeSource AncestorType=Window}}">
+              <Path Data="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"
+                    Fill="Transparent" Stroke="{DynamicResource FlTextBrush}" StrokeThickness="1.75"
+                    StrokeLineCap="Round" StrokeJoin="Round"
+                    Width="{Binding ActionGlyph}" Height="{Binding ActionGlyph}" Stretch="Uniform"/>
+            </Button>
+          </Grid>
+
+          <Border Grid.Row="1"
+                  Height="{Binding PreviewHeight}"
+                  CornerRadius="{DynamicResource FlCardRadius}"
+                  Background="{DynamicResource FlPanelAltBrush}" ClipToBounds="True" Margin="0,0,0,8">
+            <Image Stretch="UniformToFill" Source="{Binding Shot, Converter={StaticResource ShotImage}}"/>
+          </Border>
+
+          <!-- Текстовая часть без цветных плашек: всё на едином фоне карточки. -->
+          <StackPanel Grid.Row="3" Spacing="2" VerticalAlignment="Bottom" Margin="2,0,2,2">
+            <TextBlock Text="{Binding FolderLabel}" IsVisible="{Binding ShowFolderBand}"
+                       FontSize="{Binding FolderLabelFontSize}" FontWeight="SemiBold"
+                       Foreground="{DynamicResource FlMutedBrush}"
+                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Name}"
+                       FontSize="{Binding NameFontSize}" FontWeight="Bold"
+                       Foreground="{DynamicResource FlTextBrush}"
+                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+            <!-- Адрес и порт — две аккуратные строки моноширинным шрифтом, без заливок. -->
+            <StackPanel HorizontalAlignment="Center" Spacing="0" Margin="0,2,0,0">
+              <ctrl:BlurText Text="{Binding IpDisplay}"
+                             BlurRadius="{Binding IpBlur}" HorizontalAlignment="Center" TextAlignment="Center"
+                             FontFamily="{DynamicResource FlMonoFont}" FontSize="{Binding AddressFontSize}"
+                             FontWeight="SemiBold" Foreground="{DynamicResource FlMutedBrush}"/>
+              <ctrl:BlurText Text="{Binding PortDisplay}" HorizontalAlignment="Center"
+                             IsVisible="{Binding ShowTilePort}"
+                             BlurRadius="{Binding PortBlur}" TextAlignment="Center"
+                             FontFamily="{DynamicResource FlMonoFont}" FontSize="{Binding PortFontSize}"
+                             FontWeight="SemiBold" Foreground="{DynamicResource FlMutedBrush}"/>
+            </StackPanel>
+          </StackPanel>
+
+          <!-- Лёгкий внутренний акцент выбранной карточки; не перехватывает мышь и клики. -->
+          <Border Grid.Row="0" Grid.RowSpan="4" IsVisible="{Binding IsSelected}" IsHitTestVisible="False"
+                  BorderBrush="{DynamicResource FlAccentBrush}" BorderThickness="1"
+                  CornerRadius="{DynamicResource FlCardRadius}" Margin="3" Opacity="0.38"/>
+        </Grid>
+      </ui:ThemeCard>
+    </DataTemplate>
+  </Window.DataTemplates>
+
+  <Border Background="{DynamicResource FlAccentBrush}" CornerRadius="0"
+          Padding="{DynamicResource FlWindowBorderThickness}" ClipToBounds="True">
+    <Border Background="{DynamicResource FlBgBrush}" CornerRadius="0" ClipToBounds="True">
+      <Grid RowDefinitions="Auto,Auto,*,Auto" Background="{DynamicResource FlBgBrush}">
+
+        <!-- Стандарт №2: собственная шапка SiaBlank: бренд, языки, темы, действия и системные кнопки. -->
+        <Border x:Name="HeaderBar" Grid.Row="0" Height="62"
+                Background="{DynamicResource FlHeaderBrush}"
+                BorderBrush="{DynamicResource FlLineBrush}" BorderThickness="0,0,0,1">
+          <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,0,0,0">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" Margin="6,0,0,0" VerticalAlignment="Center">
+              <Image x:Name="HeaderLogo" Width="32" Height="32" VerticalAlignment="Center"/>
+              <StackPanel Spacing="0" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{Binding Loc[app.name], RelativeSource={RelativeSource AncestorType=Window}}"
+                             FontSize="19" FontWeight="Bold"
+                             Foreground="{DynamicResource FlHeaderTextBrush}" VerticalAlignment="Center"/>
+                  <TextBlock Text="{Binding Loc[app.subtitle], RelativeSource={RelativeSource AncestorType=Window}}"
+                             FontSize="13" FontWeight="SemiBold" Opacity="0.84"
+                             Foreground="{DynamicResource FlHeaderTextBrush}" VerticalAlignment="Center"/>
+                </StackPanel>
+                <ctrl:BlurText Text="{Binding IpLine}" BlurRadius="{Binding HeaderIpBlur}"
+                               MaxWidth="460" TextTrimming="CharacterEllipsis" FontSize="12" FontWeight="SemiBold"
+                               Foreground="{DynamicResource FlHeaderTextBrush}" Opacity="0.84"
+                               HorizontalAlignment="Left"/>
+              </StackPanel>
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
+              <Border Background="{DynamicResource FlPanelAltBrush}" BorderBrush="{DynamicResource FlLineBrush}"
+                      BorderThickness="1" CornerRadius="{DynamicResource FlButtonRadius}" Padding="4,2">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <Button x:Name="LangRuButton" Classes="langBtn" Content="RU" Click="OnLangClick" Tag="ru"
+                          ToolTip.Tip="{Binding Loc[lang.ru_tip], RelativeSource={RelativeSource AncestorType=Window}}"/>
+                  <Button x:Name="LangEnButton" Classes="langBtn" Content="EN" Click="OnLangClick" Tag="en"
+                          ToolTip.Tip="{Binding Loc[lang.en_tip], RelativeSource={RelativeSource AncestorType=Window}}"/>
+                  <Button x:Name="LangZhButton" Classes="langBtn" Content="ZH" Click="OnLangClick" Tag="zh"
+                          ToolTip.Tip="{Binding Loc[lang.zh_tip], RelativeSource={RelativeSource AncestorType=Window}}"/>
+                </StackPanel>
+              </Border>
+              <Border Width="1" Height="24" Background="{DynamicResource FlLineBrush}" Margin="2,0"/>
+              <Button x:Name="ThemeLumaButton" Classes="themeBtn" Content="LUMA-1" Click="OnThemeClick" Tag="luma-1"
+                      ToolTip.Tip="{Binding Loc[theme.luma_tip], RelativeSource={RelativeSource AncestorType=Window}}"/>
+              <Button x:Name="ThemeVectraButton" Classes="themeBtn" Content="VECTRA-9" Click="OnThemeClick" Tag="vectra-9"
+                      ToolTip.Tip="{Binding Loc[theme.vectra_tip], RelativeSource={RelativeSource AncestorType=Window}}"/>
+              <Button x:Name="ThemeKiberButton" Classes="themeBtn" Content="KIBER-7" Click="OnThemeClick" Tag="kiber-7"
+                      ToolTip.Tip="{Binding Loc[theme.kiber_tip], RelativeSource={RelativeSource AncestorType=Window}}"/>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,6,0"
+                        HorizontalAlignment="Right" VerticalAlignment="Center">
+              <Button x:Name="MaskButton" Classes="headerIcon maskToggle"
+                      Click="OnMaskClick" VerticalAlignment="Center" Margin="0,0,4,0"
+                      ToolTip.Tip="{Binding Loc[main.mask_tip], RelativeSource={RelativeSource AncestorType=Window}}">
+                <Viewbox Width="24" Height="24">
+                  <Canvas Width="24" Height="24">
+                    <Path Data="M3 3l18 18" Stroke="{DynamicResource FlHeaderTextBrush}"
+                          StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/>
+                    <Path Data="M10.6 5.2A10.8 10.8 0 0 1 12 5c4.4 0 8 3.3 10 7-0.9 1.6-2.2 3.2-3.8 4.4"
+                          Stroke="{DynamicResource FlHeaderTextBrush}" StrokeThickness="1.75"
+                          StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/>
+                    <Path Data="M6.3 6.3C4.2 7.8 2.8 10 2 12c2 3.7 5.6 7 10 7 1.5 0 3-.4 4.3-1"
+                          Stroke="{DynamicResource FlHeaderTextBrush}" StrokeThickness="1.75"
+                          StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/>
+                    <Path Data="M9.9 9.9a3 3 0 0 0 4.2 4.2" Stroke="{DynamicResource FlHeaderTextBrush}"
+                          StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/>
+                  </Canvas>
+                </Viewbox>
+              </Button>
+
+              <!-- Запуск SiaUpdater — слева от шестерёнки, как в остальных программах стандарта. -->
+              <Button Classes="headerIcon" Click="OnUpdateClick" VerticalAlignment="Center"
+                      ToolTip.Tip="{Binding Loc[main.update_tip], RelativeSource={RelativeSource AncestorType=Window}}">
+                <Viewbox Width="24" Height="24">
+                  <Canvas Width="24" Height="24">
+                    <Path Data="M21 12a9 9 0 1 1-2.64-6.36L21 8 M21 3v5h-5"
+                          Stroke="{DynamicResource FlHeaderTextBrush}" StrokeThickness="1.75"
+                          StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/>
+                  </Canvas>
+                </Viewbox>
+              </Button>
+              <Button Classes="headerIcon" Click="OnSettingsClick" VerticalAlignment="Center"
+                      ToolTip.Tip="{Binding Loc[main.settings_tip], RelativeSource={RelativeSource AncestorType=Window}}">
+                <Viewbox Width="24" Height="24">
+                  <Canvas Width="24" Height="24">
+                    <Path Data="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"
+                          Stroke="{DynamicResource FlHeaderTextBrush}" StrokeThickness="1.75"
+                          StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/>
+                  </Canvas>
+                </Viewbox>
+              </Button>
+              <Button Classes="sysBtn" Click="OnMinimizeClick"
+                      ToolTip.Tip="{Binding Loc[window.minimize], RelativeSource={RelativeSource AncestorType=Window}}">
+                <Viewbox Width="17" Height="17">
+                  <Canvas Width="24" Height="24">
+                    <Path Data="M5 18h14" Stroke="{DynamicResource FlHeaderTextBrush}" StrokeThickness="1.75"
+                          StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/>
+                  </Canvas>
+                </Viewbox>
+              </Button>
+              <Button Classes="sysBtn" Click="OnMaximizeClick"
+                      ToolTip.Tip="{Binding Loc[main.maximize], RelativeSource={RelativeSource AncestorType=Window}}">
+                <Viewbox Width="17" Height="17">
+                  <Canvas Width="24" Height="24">
+                    <Path Data="M5 5h14v14H5z" Stroke="{DynamicResource FlHeaderTextBrush}"
+                          StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/>
+                  </Canvas>
+                </Viewbox>
+              </Button>
+              <Button Classes="sysBtn close" Click="OnCloseClick"
+                      ToolTip.Tip="{Binding Loc[window.close], RelativeSource={RelativeSource AncestorType=Window}}">
+                <Viewbox Width="20" Height="20">
+                  <Canvas Width="24" Height="24">
+                    <Path Data="M6 6l12 12 M18 6L6 18" Stroke="{DynamicResource FlHeaderTextBrush}"
+                          StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/>
+                  </Canvas>
+                </Viewbox>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- Тонкая строка ID экземпляра строго под верхней панелью (24 px). -->
+        <ContentControl x:Name="InstanceInfoBarHost" Grid.Row="1" Focusable="False"
+                        HorizontalContentAlignment="Stretch"/>
+
+        <Grid Grid.Row="2" RowDefinitions="*">
+          <LayoutTransformControl Grid.Row="0" x:Name="ZoomHost"
+                                  LayoutTransform="{Binding Zoom, Converter={StaticResource ZoomScale}}">
+            <Grid ColumnDefinitions="Auto,*">
+
+              <Border Grid.Column="0"
+                      Width="{Binding FolderColumnWidth}"
+                      Background="{DynamicResource FlPanelBrush}"
+                      BorderBrush="{DynamicResource FlLineBrush}"
+                      BorderThickness="0,0,1,0"
+                      Padding="12">
+                <DockPanel>
+                  <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,10">
+                    <Button Classes="icon" Command="{Binding AddFolderCommand}"
+                            ToolTip.Tip="{Binding Loc[main.folder_add], RelativeSource={RelativeSource AncestorType=Window}}">
+                      <Path Data="M22,19a2,2 0 0 1 -2,2H4a2,2 0 0 1 -2,-2V5a2,2 0 0 1 2,-2h5l2,3h9a2,2 0 0 1 2,2z M12,10V16 M9,13H15"
+                            Fill="Transparent" Stroke="{DynamicResource FlTextBrush}" StrokeThickness="1.75"
+                            StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" Stretch="Uniform"/>
+                    </Button>
+                    <Button Classes="icon" Command="{Binding RenameFolderCommand}"
+                            ToolTip.Tip="{Binding Loc[main.folder_rename], RelativeSource={RelativeSource AncestorType=Window}}">
+                      <Path Data="M12,20H21M16.5,3.5a2.121,2.121 0 0 1 3,3L7,19l-4,1 1,-4Z"
+                            Fill="Transparent" Stroke="{DynamicResource FlTextBrush}" StrokeThickness="1.75"
+                            StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" Stretch="Uniform"/>
+                    </Button>
+                    <Button Classes="icon" Command="{Binding DeleteFolderCommand}"
+                            ToolTip.Tip="{Binding Loc[main.folder_delete], RelativeSource={RelativeSource AncestorType=Window}}">
+                      <Path Data="M3,6H21M19,6l-1,14a2,2 0 0 1 -2,2H8a2,2 0 0 1 -2,-2L5,6 M10,11V17 M14,11V17 M9,6V4a1,1 0 0 1 1,-1h4a1,1 0 0 1 1,1V6"
+                            Fill="Transparent" Stroke="{DynamicResource FlTextBrush}" StrokeThickness="1.75"
+                            StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" Stretch="Uniform"/>
+                    </Button>
+                  </StackPanel>
+                  <TreeView x:Name="FoldersTree"
+                            ItemsSource="{Binding Folders}"
+                            SelectedItem="{Binding SelectedFolder, Mode=TwoWay}"
+                            Background="Transparent"
+                            BorderThickness="0">
+                    <TreeView.ItemTemplate>
+                      <TreeDataTemplate ItemsSource="{Binding Children}">
+                        <Border Classes="folderDrop" CornerRadius="{DynamicResource FlButtonRadius}" Padding="4,5"
+                                beh:TileDragBehavior.IsSource="True"
+                                ToolTip.Tip="{Binding Loc[main.folder_tree_tip], RelativeSource={RelativeSource AncestorType=Window}}">
+                          <TextBlock Text="{Binding Name}"
+                                     FontSize="{Binding NameFontSize}"
+                                     FontWeight="SemiBold"
+                                     VerticalAlignment="Center"
+                                     Foreground="{DynamicResource FlTextBrush}"/>
+                        </Border>
+                      </TreeDataTemplate>
+                    </TreeView.ItemTemplate>
+                  </TreeView>
+                </DockPanel>
+              </Border>
+
+              <DockPanel Grid.Column="1" Margin="16,12">
+                <WrapPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                  <Button Classes="icon" Command="{Binding AddConnectionCommand}" Margin="0,0,4,4"
+                          ToolTip.Tip="{Binding Loc[main.add_connection], RelativeSource={RelativeSource AncestorType=Window}}">
+                    <Path Data="M5 12h14 M12 5v14" Fill="Transparent" Stroke="{DynamicResource FlTextBrush}"
+                          StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" Stretch="Uniform"/>
+                  </Button>
+                  <Button Classes="icon" Command="{Binding CopySelectedCommand}" Margin="0,0,4,4"
+                          ToolTip.Tip="{Binding Loc[main.copy_selected], RelativeSource={RelativeSource AncestorType=Window}}">
+                    <Path Data="M9 9h10v11H9z M5 15V4h11" Fill="Transparent" Stroke="{DynamicResource FlTextBrush}"
+                          StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" Stretch="Uniform"/>
+                  </Button>
+                  <Button Classes="icon" Command="{Binding ScanNetworkCommand}" Margin="0,0,4,4"
+                          ToolTip.Tip="{Binding Loc[main.scan_book], RelativeSource={RelativeSource AncestorType=Window}}">
+                    <Path Data="M12,3a9,9 0 1 1 -8.5,12M12,7a5,5 0 1 1 -4.7,6.7M12,12L18.4,5.6"
+                          Stroke="{DynamicResource FlTextBrush}" StrokeThickness="1.75" StrokeLineCap="Round"
+                          StrokeJoin="Round" Fill="Transparent" Width="24" Height="24" Stretch="Uniform"/>
+                  </Button>
+                  <Button Classes="icon" Click="OnNetworkScannerClick" Margin="0,0,4,4"
+                          ToolTip.Tip="{Binding Loc[main.scan_network], RelativeSource={RelativeSource AncestorType=Window}}">
+                    <Path Data="M12,3A3,3 0 1 1 12,9A3,3 0 1 1 12,3 M5,15A3,3 0 1 1 5,21A3,3 0 1 1 5,15 M19,15A3,3 0 1 1 19,21A3,3 0 1 1 19,15 M12,9V13 M12,13L5,15 M12,13L19,15"
+                          Fill="Transparent" Stroke="{DynamicResource FlTextBrush}" StrokeThickness="1.75"
+                          StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" Stretch="Uniform"/>
+                  </Button>
+                  <Button Classes="icon" Command="{Binding OpenTileSettingsCommand}" Margin="0,0,4,4"
+                          ToolTip.Tip="{Binding Loc[main.client_settings], RelativeSource={RelativeSource AncestorType=Window}}">
+                    <Path Data="M5 21v-7 M5 10V3 M12 21v-9 M12 8V3 M19 21v-5 M19 12V3 M2 14h6 M9 8h6 M16 16h6"
+                          Fill="Transparent" Stroke="{DynamicResource FlTextBrush}" StrokeThickness="1.75"
+                          StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" Stretch="Uniform"/>
+                  </Button>
+                  <Border Width="1" Height="24" Background="{DynamicResource FlLineBrush}" Margin="4,8,8,4"/>
+                  <Button Classes="icon" Click="OnTilesClick" Margin="0,0,4,4"
+                          ToolTip.Tip="{Binding Loc[main.tiles], RelativeSource={RelativeSource AncestorType=Window}}">
+                    <Path Data="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"
+                          Fill="Transparent" Stroke="{DynamicResource FlTextBrush}" StrokeThickness="1.75"
+                          StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" Stretch="Uniform"/>
+                  </Button>
+                  <Button Classes="icon" Click="OnListClick" Margin="0,0,4,4"
+                          ToolTip.Tip="{Binding Loc[main.list], RelativeSource={RelativeSource AncestorType=Window}}">
+                    <Path Data="M8 6h12 M8 12h12 M8 18h12 M4 6h.1 M4 12h.1 M4 18h.1"
+                          Fill="Transparent" Stroke="{DynamicResource FlTextBrush}" StrokeThickness="1.75"
+                          StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" Stretch="Uniform"/>
+                  </Button>
+                  <!-- Канонический CheckBox Стандарта №2: форма из FlButtonRadius (квадрат в VECTRA-9). -->
+                  <CheckBox IsChecked="{Binding ShowFolderName, Mode=TwoWay}"
+                            Content="{Binding Loc[main.folder_on_tile], RelativeSource={RelativeSource AncestorType=Window}}"
+                            VerticalAlignment="Center" Margin="8,0,0,4"
+                            ToolTip.Tip="{Binding Loc[main.folder_on_tile_tip], RelativeSource={RelativeSource AncestorType=Window}}"/>
+                </WrapPanel>
+
+                <!-- Статичная строка заголовка: счётчик слева, статус операции справа, без сдвига сетки. -->
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" Margin="2,0,0,10" MinHeight="36">
+                  <TextBlock Grid.Column="0" Text="{Binding TilesTitle}" VerticalAlignment="Center"
+                             FontSize="{Binding TitleFontSize}" FontWeight="Bold"
+                             Foreground="{DynamicResource FlAccentBrush}"/>
+                  <TextBlock Grid.Column="1" Text="{Binding WarningText}"
+                             Margin="18,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                             FontSize="{Binding WarningFontSize}" FontWeight="SemiBold"
+                             Foreground="{DynamicResource FlWarnBrush}"
+                             Background="Transparent" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                  <Panel>
+                    <ItemsControl ItemsSource="{Binding Tiles}" IsVisible="{Binding !IsListMode}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <ItemsControl ItemsSource="{Binding Tiles}" IsVisible="{Binding IsListMode}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Vertical"/></ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.DataTemplates>
+                        <!-- СПИСОК ПК: одна строка на подключение, те же кнопки по стандарту. -->
+                        <DataTemplate DataType="vm:DeviceItemViewModel">
+                          <Border Margin="0,0,0,6"
+                                  Padding="{Binding CardInnerPadding}"
+                                  CornerRadius="{DynamicResource FlCardRadius}"
+                                  Background="{DynamicResource FlPanelBrush}"
+                                  Classes="tile" Classes.selected="{Binding IsSelected}"
+                                  beh:TileDragBehavior.IsSource="True"
+                                  beh:DoubleTapBehavior.Command="{Binding OpenCommand}">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" VerticalAlignment="Center">
+                              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="4,0,0,0">
+                                <Ellipse Classes="statusDot" Classes.online="{Binding IsReachableActive}" Classes.offline="{Binding IsReachableOffline}"
+                                         Width="{Binding DotSize}" Height="{Binding DotSize}" VerticalAlignment="Center"
+                                         ToolTip.Tip="{Binding Loc[main.tile_online_tip], RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                <Ellipse Classes="statusDot" Classes.online="{Binding IsOnlineActive}" Classes.offline="{Binding IsOffline}"
+                                         Width="{Binding DotSize}" Height="{Binding DotSize}" VerticalAlignment="Center"
+                                         ToolTip.Tip="{Binding Loc[main.tile_service_tip], RelativeSource={RelativeSource AncestorType=Window}}"/>
+                              </StackPanel>
+                              <TextBlock Grid.Column="1" Text="{Binding Name}"
+                                         FontSize="{Binding NameFontSize}" FontWeight="Bold"
+                                         Foreground="{DynamicResource FlTextBrush}" VerticalAlignment="Center"
+                                         Margin="12,0,10,0" TextTrimming="CharacterEllipsis"/>
+                              <ctrl:BlurText Grid.Column="2" Text="{Binding IpDisplay}"
+                                             BlurRadius="{Binding IpBlur}" HorizontalAlignment="Center" TextAlignment="Center"
+                                             FontFamily="{DynamicResource FlMonoFont}"
+                                             FontSize="{Binding AddressFontSize}" FontWeight="SemiBold"
+                                             Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                              <ctrl:BlurText Grid.Column="3" Text="{Binding PortDisplay}"
+                                             IsVisible="{Binding ShowTilePort}"
+                                             BlurRadius="{Binding PortBlur}" TextAlignment="Center"
+                                             FontFamily="{DynamicResource FlMonoFont}"
+                                             FontSize="{Binding PortFontSize}" FontWeight="SemiBold"
+                                             Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                              <Button Grid.Column="4" Classes="icon"
+                                      Width="{Binding ActionSize}" Height="{Binding ActionSize}"
+                                      Padding="0" IsVisible="{Binding ShowTileButtons}" Margin="0,0,6,0"
+                                      Command="{Binding TakeShotCommand}"
+                                      ToolTip.Tip="{Binding Loc[main.tile_photo_tip], RelativeSource={RelativeSource AncestorType=Window}}">
+                                <Path Data="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"
+                                      Fill="Transparent" Stroke="{DynamicResource FlTextBrush}" StrokeThickness="1.75"
+                                      StrokeLineCap="Round" StrokeJoin="Round"
+                                      Width="{Binding ActionGlyph}" Height="{Binding ActionGlyph}" Stretch="Uniform"/>
+                              </Button>
+                              <Button Grid.Column="5" Classes="icon accessMode"
+                                      Classes.viewOnly="{Binding IsFullAccess, Converter={StaticResource Not}}"
+                                      Width="{Binding ActionSize}" Height="{Binding ActionSize}"
+                                      Padding="0" IsVisible="{Binding ShowTileButtons}" Margin="0,0,6,0"
+                                      Command="{Binding ToggleAccessCommand}"
+                                      ToolTip.Tip="{Binding Loc[main.tile_access_tip], RelativeSource={RelativeSource AncestorType=Window}}">
+                                <Panel>
+                                  <Viewbox Width="{Binding ActionGlyph}" Height="{Binding ActionGlyph}"
+                                           Stretch="Uniform" ClipToBounds="False"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           IsVisible="{Binding IsFullAccess}">
+                                    <Canvas Width="24" Height="24" ClipToBounds="False">
+                                      <Path Data="M12 0a8.4 8.4 0 0 0-8.4 8.4v7.2a8.4 8.4 0 0 0 16.8 0V8.4A8.4 8.4 0 0 0 12 0z M12 4.8v4.8"
+                                            Stroke="{DynamicResource FlTextBrush}" StrokeThickness="1.75"
+                                            StrokeLineCap="Round" StrokeJoin="Round"
+                                            Width="24" Height="24" Stretch="None"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Canvas>
+                                  </Viewbox>
+                                  <Viewbox Width="{Binding ActionGlyph}" Height="{Binding ActionGlyph}"
+                                           Stretch="Uniform" ClipToBounds="False"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           IsVisible="{Binding IsFullAccess, Converter={StaticResource Not}}">
+                                    <Canvas Width="24" Height="24" ClipToBounds="False">
+                                      <Path Data="M0 12C2.4 6.72 6.96 3 12 3C17.04 3 21.6 6.72 24 12C21.6 17.28 17.04 21 12 21C6.96 21 2.4 17.28 0 12Z M15.6 12A3.6 3.6 0 1 1 8.4 12A3.6 3.6 0 1 1 15.6 12Z"
+                                            Stroke="{DynamicResource FlLogoFgBrush}" StrokeThickness="1.75"
+                                            StrokeLineCap="Round" StrokeJoin="Round"
+                                            Width="24" Height="24" Stretch="None"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Canvas>
+                                  </Viewbox>
+                                </Panel>
+                              </Button>
+                              <Button Grid.Column="6" Classes="icon"
+                                      Width="{Binding ActionSize}" Height="{Binding ActionSize}"
+                                      Padding="0" IsVisible="{Binding ShowTileButtons}"
+                                      Command="{Binding SettingsCommand}"
+                                      ToolTip.Tip="{Binding Loc[main.tile_settings_tip], RelativeSource={RelativeSource AncestorType=Window}}">
+                                <Path Data="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"
+                                      Fill="Transparent" Stroke="{DynamicResource FlTextBrush}" StrokeThickness="1.75"
+                                      StrokeLineCap="Round" StrokeJoin="Round"
+                                      Width="{Binding ActionGlyph}" Height="{Binding ActionGlyph}" Stretch="Uniform"/>
+                              </Button>
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.DataTemplates>
+                    </ItemsControl>
+                  </Panel>
+                </ScrollViewer>
+              </DockPanel>
+            </Grid>
+          </LayoutTransformControl>
+        </Grid>
+
+        <!-- Канонический подвал Стандарта №2: порядок частей, ссылки и индикатор канала. -->
+        <Border Grid.Row="3" Background="{DynamicResource FlPanelBrush}"
+                BorderBrush="{DynamicResource FlLineBrush}" BorderThickness="0,1,0,0" Padding="18,7">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <TextBlock Text="{Binding Loc[footer.brand], RelativeSource={RelativeSource AncestorType=Window}}"
+                         FontSize="13" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
+              <TextBlock Text="·" FontSize="13" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
+              <Button Classes="footerLink" Click="OnOpenSiteClick" VerticalAlignment="Center"
+                      Content="{Binding Loc[footer.website], RelativeSource={RelativeSource AncestorType=Window}}"/>
+              <TextBlock Text="·" FontSize="13" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
+              <TextBlock Text="{Binding Loc[footer.developer], RelativeSource={RelativeSource AncestorType=Window}}"
+                         FontSize="13" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
+              <TextBlock Text="·" FontSize="13" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
+              <Button Classes="footerLink" Content="https://vk.ru/siaplc" Click="OnOpenAuthorClick" VerticalAlignment="Center"/>
+              <TextBlock Text="·" FontSize="13" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
+              <TextBlock Text="{Binding Loc[footer.license], RelativeSource={RelativeSource AncestorType=Window}}"
+                         FontSize="13" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Ellipse Width="7" Height="7" Fill="{DynamicResource FlAccentBrush}" VerticalAlignment="Center"/>
+                <TextBlock Text="\\.\pipe\sia.deskclient" FontFamily="{DynamicResource FlMonoFont}"
+                           FontSize="13" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
+              </StackPanel>
+              <TextBlock x:Name="FooterVersion" FontSize="13" FontWeight="SemiBold"
+                         Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+      </Grid>
+    </Border>
+  </Border>
+</Window>

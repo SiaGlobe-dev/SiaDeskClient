@@ -1,0 +1,508 @@
+/* MIT License · Copyright (c) 2026 Elena Me · SiaPLC-AiStudio (SiaGlobe, SiaPLC) · Source: https://siaplc.ru · MANIFEST-CODE-MIT */
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using SiaDeskClient.Models;
+using SiaDeskClient.Ui;
+
+namespace SiaDeskClient;
+
+/// Форма подключения — поля как в SiaDesk (siadesk_connections.json).
+public sealed class ConnectionForm : StandardWindow
+{
+    // Настоящие значения: при включённой маске на экране заглушки, а в книгу пишем эти.
+    private string _realHost = "";
+    private string _realLogin = "";
+    private string _realName = "";
+    private int _realPort = 48803;
+
+    private readonly TextBox _name = new();
+    private readonly ComboBox _folder = new() { MinWidth = 240 };
+    private readonly System.Collections.Generic.List<FolderChoice> _folderItems = new();
+    private readonly TextBox _host = new();
+    private readonly TextBox _port = new() { Text = "48803" };
+    private readonly TextBox _login = new();
+    private readonly TextBox _password = new() { PasswordChar = '•' };
+    private readonly TextBox _key = new();
+    private readonly ComboBox _access = new();
+    private readonly TextBox _fps = new() { Text = "18" };
+    private readonly TextBox _quality = new() { Text = "90" };
+    private readonly TextBox _scale = new() { Text = "1" };
+
+    /// Растягивать кадр по ширине окна при подключении к этому ПК.
+    private readonly CheckBox _stretch = new() { VerticalAlignment = VerticalAlignment.Center };
+
+    private readonly string _file;
+
+    /// Книга подключений: форма не разбирает JSON сама.
+    private readonly SiaDeskClient.Services.IConnectionRepository? _repo;
+
+    private SiaDeskClient.Services.IConnectionRepository Repo => _repo
+        ?? throw new InvalidOperationException("нет книги подключений");
+
+    private TextBlock _status = null!;
+
+    /// Прокрутка формы: при открытии возвращаемся к заголовку, а не к списку папок.
+    private readonly ScrollViewer _scroll = new();
+
+    /// Тексты и подписи, которые меняются вместе с языком.
+    private readonly Dictionary<TextBlock, string> _textKeys = new();
+    private readonly Dictionary<Button, string> _buttonKeys = new();
+
+    /// Признаки уже сохранённых секретов: от них зависит подсказка в пустом поле.
+    private bool _passwordSaved;
+    private bool _keySaved;
+
+    /// Текущее состояние строки статуса храним как ключ и аргументы, чтобы перевести его заново.
+    private string? _statusKey;
+    private object[]? _statusArgs;
+    private string _statusTone = "FlMutedBrush";
+
+    private readonly string _id;
+
+    /// Папка, в которой человек стоял: новая плитка попадёт туда же.
+    private readonly string _startFolderId = "";
+
+    /// Прежний ключ устройства (шифром). Пустое поле в форме значит «оставить этот».
+    private string _encryptedKey = "";
+
+    /// Что сделать после сохранения или удаления: список плиток обновляет главная форма.
+    private readonly Action? _changed;
+
+    public ConnectionForm(string file, string id = "", string folderId = "", Action? changed = null)
+    {
+        _file = file;
+        _repo = Program.Services?.GetService(typeof(SiaDeskClient.Services.IConnectionRepository))
+            as SiaDeskClient.Services.IConnectionRepository;
+        _id = id ?? "";
+        _startFolderId = folderId ?? "";
+        _changed = changed;
+
+        ConfigureHeader(_id.Length > 0 ? "connection.edit_title" : "connection.new_title");
+        SetFormSize(940, 820, 720, 560);
+        RefreshAccessChoices("full");
+        ApplyPlaceholders();
+
+        var panel = new StackPanel
+        {
+            Margin = new Thickness(24),
+            Spacing = 16,
+            MaxWidth = 900,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+
+        panel.Children.Add(MakeCard("connection.section_connection",
+            Field("connection.name_label", _name),
+            // Папку выбираем из книги: у папки номер — он и есть ключ.
+            // Создаются и переименовываются папки в дереве слева, а не здесь.
+            Field("connection.folder_label", _folder),
+            Field("connection.host_label", _host),
+            Field("connection.port_label", _port),
+            Field("connection.login_label", _login),
+            Field("connection.password_label", _password),
+            Field("connection.device_key_label", _key)));
+
+        panel.Children.Add(MakeCard("connection.section_transfer",
+            Field("connection.access_label", _access),
+            Field("connection.fps_label", _fps),
+            Field("connection.quality_label", _quality),
+            Field("connection.scale_label", _scale),
+            Field("connection.stretch_label", _stretch)));
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 4, 0, 0)
+        };
+
+        _status = new TextBlock
+        {
+            FontWeight = FontWeight.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+            MinHeight = 20
+        }.Themed(TextBlock.ForegroundProperty, _statusTone);
+        panel.Children.Add(_status);
+
+        var check = new Button { Content = Loc["connection.check_button"] }.Ghost();
+        RegisterButton(check, "connection.check_button");
+        check.Click += async (_, _) => await CheckAsync();
+
+        var cancel = new Button { Content = Loc["connection.cancel_button"] }.Ghost();
+        RegisterButton(cancel, "connection.cancel_button");
+        cancel.Click += (_, _) => Close();
+
+        var save = new Button { Content = Loc["connection.save_button"] }.Primary();
+        RegisterButton(save, "connection.save_button");
+        save.Click += (_, _) => Save();
+
+        // Удаление настройки — только у существующего подключения, слева от остальных
+        // кнопок: у нового удалять нечего.
+        if (_id.Length > 0)
+        {
+            var remove = new Button { Content = Loc["connection.delete_button"] }
+                .Ghost()
+                .Themed(Button.ForegroundProperty, "FlAlarmBrush")
+                .Themed(Button.BackgroundProperty, "FlAlarmSoftBrush")
+                .Themed(Button.BorderBrushProperty, "FlAlarmBrush");
+            RegisterButton(remove, "connection.delete_button");
+            remove.Click += (_, _) => DeleteThis();
+            buttons.Children.Add(remove);
+        }
+
+        buttons.Children.Add(check);
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(save);
+        panel.Children.Add(buttons);
+
+        _scroll.Content = panel;
+        _scroll.HorizontalAlignment = HorizontalAlignment.Stretch;
+        SetBody(_scroll);
+
+        // Открываем с начала формы: фокус в имя, прокрутка сверху.
+        Opened += (_, _) =>
+        {
+            _scroll.Offset = new Vector(0, 0);
+            _name.Focus();
+        };
+
+        Localizer.Instance.PropertyChanged += OnLocalizerChanged;
+        Closed += (_, _) => Localizer.Instance.PropertyChanged -= OnLocalizerChanged;
+
+        FillFolders(_startFolderId);
+        if (_id.Length > 0) LoadExisting();
+    }
+
+    /// Строка формы как в SiaBlank: подпись слева, поле справа.
+    private Control Field(string labelKey, Control input)
+    {
+        var row = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("230,*"),
+            Margin = new Thickness(0, 3, 0, 3)
+        };
+
+        var text = new TextBlock
+        {
+            FontWeight = FontWeight.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.NoWrap,
+            Margin = new Thickness(0, 0, 16, 0)
+        }.Themed(TextBlock.ForegroundProperty, "FlMutedBrush");
+        RegisterText(text, labelKey);
+
+        if (input is not CheckBox)
+            input.HorizontalAlignment = HorizontalAlignment.Stretch;
+
+        Grid.SetColumn(text, 0);
+        Grid.SetColumn(input, 1);
+        row.Children.Add(text);
+        row.Children.Add(input);
+        return row;
+    }
+
+    /// Карточка SiaBlank: токены темы задаёт глобальный класс card.
+    private ThemeCard MakeCard(string titleKey, params Control[] rows)
+    {
+        var body = new StackPanel { Spacing = 4 };
+        var title = new TextBlock
+        {
+            FontSize = 16,
+            FontWeight = FontWeight.Bold,
+            Margin = new Thickness(0, 0, 0, 6)
+        }.Accent();
+        RegisterText(title, titleKey);
+        body.Children.Add(title);
+        foreach (var row in rows) body.Children.Add(row);
+
+        var card = new ThemeCard { Padding = new Thickness(18, 16, 18, 16) };
+        card.Classes.Add("card");
+        card.Child = body;
+        return card;
+    }
+
+    private void RegisterText(TextBlock block, string key)
+    {
+        block.Text = Loc[key];
+        _textKeys[block] = key;
+    }
+
+    private void RegisterButton(Button button, string key)
+    {
+        button.Content = Loc[key];
+        _buttonKeys[button] = key;
+    }
+
+    private void ApplyPlaceholders()
+    {
+        _name.PlaceholderText = Loc["connection.name_placeholder"];
+        _host.PlaceholderText = Loc["connection.host_placeholder"];
+        _login.PlaceholderText = Loc["connection.login_placeholder"];
+        _password.PlaceholderText = _passwordSaved
+            ? Loc["connection.saved_secret_placeholder"]
+            : Loc["connection.password_placeholder"];
+        _key.PlaceholderText = _keySaved
+            ? Loc["connection.saved_secret_placeholder"]
+            : Loc["connection.device_key_placeholder"];
+    }
+
+    private void OnLocalizerChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(e.PropertyName) && e.PropertyName != "Language") return;
+        Dispatcher.UIThread.Post(ApplyLanguage);
+    }
+
+    /// Меняет только подписи и подсказки: введённые значения и выбор пользователя остаются на месте.
+    private void ApplyLanguage()
+    {
+        foreach (var pair in _textKeys) pair.Key.Text = Loc[pair.Value];
+        foreach (var pair in _buttonKeys) pair.Key.Content = Loc[pair.Value];
+        ApplyPlaceholders();
+        RefreshStatus();
+
+        var folderId = SelectedFolderChoice().Id;
+        _folder.ItemsSource = _folderItems.ToArray();
+        SelectFolder(folderId);
+
+        RefreshAccessChoices(SelectedAccessValue());
+    }
+
+    /// Состояние строки статуса: ключ + аргументы + тон, чтобы язык менялся на лету.
+    private void SetStatus(string key, string tone, params object[] args)
+    {
+        _statusKey = key;
+        _statusArgs = args;
+        _statusTone = tone;
+        ApplyStatusText();
+    }
+
+    private void ApplyStatusText()
+    {
+        if (_status is null || _statusKey is null) return;
+        _status.Text = _statusArgs is { Length: > 0 } ? Loc.Format(_statusKey, _statusArgs) : Loc[_statusKey];
+        _status.Themed(TextBlock.ForegroundProperty, _statusTone);
+    }
+
+    private void RefreshStatus() => ApplyStatusText();
+
+    /// Заполнить поля из существующего подключения.
+    private void LoadExisting()
+    {
+        try
+        {
+            if (_id.Length == 0) return;
+
+            var device = Repo.Find(_id);
+            if (device is null) return;
+
+            _name.Text = device.Name;
+
+            // Папка — по номеру; старая книга без номеров спасается именем.
+            var folderId = device.FolderId;
+            if (folderId.Length == 0 && device.Group.Length > 0)
+                folderId = _folderItems.Find(x => x.Title.Trim() == device.Group)?.Id ?? "";
+            SelectFolder(folderId);
+            _realHost = device.Host;
+            _realLogin = device.Login;
+            _realName = device.Name;
+            _realPort = device.Port;
+
+            _host.Text = TileSettings.Mask ? Masking.Ip(device.Host) : device.Host;
+            _port.Text = TileSettings.Mask ? Masking.Port(device.Port) : device.Port.ToString();
+            _login.Text = TileSettings.Mask ? Masking.Hidden(device.Login) : device.Login;
+            // Ключ на экран не возвращаем: он секрет. Пустое поле значит «оставить прежний».
+            _key.Text = "";
+            _encryptedKey = device.EncryptedDeviceKey;
+
+            // Пароль на экран не возвращаем: пустое поле значит «оставить прежний».
+            _password.Text = "";
+
+            // Если секрет уже сохранён — в пустом поле видны точки: иначе кажется,
+            // что пароля или ключа нет вовсе.
+            _passwordSaved = device.EncryptedPassword.Length > 0;
+            _keySaved = device.EncryptedDeviceKey.Length > 0;
+            ApplyPlaceholders();
+
+            RefreshAccessChoices(device.Access == DeviceAccess.View ? "view" : "full");
+            _fps.Text = device.Fps.ToString();
+            _quality.Text = device.Quality.ToString();
+            _scale.Text = device.Scale.ToString();
+            _stretch.IsChecked = device.Stretch;
+        }
+        catch (Exception ex) { Program.Log("форма: " + ex.Message); }
+    }
+
+    /// Папка в списке: «Без папки» (корень) и все папки книги с отступом по вложенности.
+    private sealed record FolderChoice(string Id, string Title, bool IsRoot = false)
+    {
+        public override string ToString() => IsRoot ? Localizer.Instance["connection.folder_root"] : Title;
+    }
+
+    /// Пункт доступа: значение для книги остаётся full/view, а подпись переводится.
+    private sealed record AccessChoice(string Value, string Key)
+    {
+        public override string ToString() => Localizer.Instance[Key];
+    }
+
+    private void RefreshAccessChoices(string selected)
+    {
+        var choices = new[]
+        {
+            new AccessChoice("full", "connection.access_full"),
+            new AccessChoice("view", "connection.access_view")
+        };
+        _access.ItemsSource = choices;
+        _access.SelectedItem = choices.FirstOrDefault(x => x.Value == selected) ?? choices[0];
+    }
+
+    private string SelectedAccessValue()
+    {
+        var selected = _access.SelectedItem as AccessChoice;
+        return selected?.Value == "view" ? "view" : "full";
+    }
+
+    private void FillFolders(string selectId)
+    {
+        _folderItems.Clear();
+        _folderItems.Add(new FolderChoice("", "", true));
+
+        try
+        {
+            var book = Repo.Load();
+
+            void Walk(Folder folder, int depth)
+            {
+                foreach (var child in folder.Children)
+                {
+                    _folderItems.Add(new FolderChoice(child.Id, new string(' ', depth * 4) + child.Name));
+                    Walk(child, depth + 1);
+                }
+            }
+
+            Walk(book.Root, 0);
+        }
+        catch (Exception ex) { Program.Log("форма: папки: " + ex.Message); }
+
+        _folder.ItemsSource = _folderItems.ToArray();
+        SelectFolder(selectId);
+    }
+
+    private void SelectFolder(string id)
+    {
+        var item = _folderItems.Find(x => x.Id == id) ?? _folderItems[0];
+        _folder.SelectedItem = item;
+    }
+
+    private FolderChoice SelectedFolderChoice() =>
+        _folder.SelectedItem as FolderChoice ?? _folderItems[0];
+
+    /// Проверка связи с SiaDesk по адресу и порту из формы.
+    private async System.Threading.Tasks.Task CheckAsync()
+    {
+        var host = (_host.Text ?? "").Trim();
+        var port = int.TryParse(_port.Text, out var p) ? p : 48803;
+        if (host.Length == 0) { SetStatus("connection.status_no_host", "FlAlarmBrush"); return; }
+
+        SetStatus("connection.status_checking_fmt", "FlMutedBrush", host, port);
+        try
+        {
+            // Связь проверяет сервис, а не своя копия HTTP-клиента в форме.
+            var health = Program.Services?.GetService(typeof(SiaDeskClient.Services.IHealthService))
+                as SiaDeskClient.Services.IHealthService;
+
+            if (health is null)
+            {
+                SetStatus("connection.status_no_health_service", "FlAlarmBrush");
+                return;
+            }
+
+            var alive = await health.PingAsync(host, port);
+            if (alive)
+                SetStatus("connection.status_ok_fmt", "FlGreenBrush", host, port);
+            else
+                SetStatus("connection.status_fail_fmt", "FlAlarmBrush", host, port);
+        }
+        catch (Exception ex)
+        {
+            SetStatus("connection.status_fail_detail_fmt", "FlAlarmBrush", ex.Message);
+        }
+    }
+
+    /// Дописывает подключение в siadesk_connections.json.
+    private void Save()
+    {
+        try
+        {
+            // В книгу пишем через репозиторий: он шифрует пароль (DPAPI), создаёт папку,
+            // если её ещё нет, и сохраняет посторонние поля записи.
+            var folder = SelectedFolderChoice();
+            var plainKey = (_key.Text ?? "").Trim();
+
+            var device = new Device
+            {
+                Id = _id,
+                Name = TileSettings.Mask ? _realName : (_name.Text ?? "").Trim(),
+                Group = folder.Id.Length == 0 ? "" : folder.Title.Trim(),
+                FolderId = folder.Id,
+                Host = TileSettings.Mask ? _realHost : (_host.Text ?? "").Trim(),
+                Port = TileSettings.Mask ? _realPort : (int.TryParse(_port.Text, out var port) ? port : 48803),
+                Login = TileSettings.Mask ? _realLogin : (_login.Text ?? "").Trim(),
+                EncryptedDeviceKey = plainKey.Length > 0
+                    ? (Program.Services?.GetService(typeof(SiaDeskClient.Services.ISecretStore))
+                        as SiaDeskClient.Services.ISecretStore)?.EncryptKey(plainKey) ?? plainKey
+                    : _encryptedKey,
+                Access = SelectedAccessValue() == "view" ? DeviceAccess.View : DeviceAccess.Full,
+                Fps = int.TryParse(_fps.Text, out var fps) ? fps : 18,
+                Quality = int.TryParse(_quality.Text, out var quality) ? quality : 90,
+                Scale = double.TryParse(_scale.Text, out var scale) ? scale : 1,
+                Stretch = _stretch.IsChecked == true,
+                Mode = "high"
+            };
+
+            Repo.Upsert(device, _password.Text ?? "");
+            Program.Log("подключение сохранено: " + device.Name);
+            _changed?.Invoke();
+            Close();
+        }
+        catch (Exception ex)
+        {
+            SetStatus("connection.status_save_failed_fmt", "FlAlarmBrush", ex.Message);
+            Program.Log("подключение: " + ex.Message);
+        }
+    }
+
+    /// Удалить это подключение из книги — с вопросом, чтобы не стереть случайно.
+    private async void DeleteThis()
+    {
+        if (_id.Length == 0) return;
+
+        var name = (_name.Text ?? "").Trim();
+        var text = name.Length > 0
+            ? Loc.Format("connection.delete_confirm_named_fmt", name)
+            : Loc["connection.delete_confirm_fmt"];
+
+        if (!await Dialogs.Confirm(this, "connection.delete_title", text, "dialog.delete")) return;
+
+        try
+        {
+            Repo.Delete(_id);
+            Program.Log("настройка удалена: " + name);
+            _changed?.Invoke();
+            Close();
+        }
+        catch (Exception ex)
+        {
+            SetStatus("connection.status_delete_failed_fmt", "FlAlarmBrush", ex.Message);
+            Program.Log("удаление настройки: " + ex.Message);
+        }
+    }
+}
