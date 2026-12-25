@@ -179,8 +179,13 @@ HTTP-клиенты берутся из `IHttpClientFactory` (`ping`, `ip`, `loc
   `ClipboardViewModel.Stage2Text/Stage2Percent/Stage2Busy/Stage2BarVisible` обновляются
   событиями `stage2-*`. Текст виден в инспекторе и нижней строке состояния окна сеанса.
   На `stage2-wait`/`stage2-done`/`stage2-sent`/`stage2-error` `Busy=false` — полоса
-  прогресса скрыта, остаётся итоговый текст. Состояние доступно в `/api/inspector/state`
-  полями `stage2_text`, `stage2_percent`, `stage2_busy`, `stage2_bar_visible`.
+  прогресса скрыта. Нижняя плашка (`Stage2StatusBar`) привязана к `Stage2NoticeVisible`:
+  после `stage2-sent`/`stage2-done` она скрывается через 7 с, после `stage2-error` — через
+  10 с; `wait`/`target`/`progress` таймера не запускают, новое событие отменяет старый
+  таймер. `Stage2Text`/`Stage2StatusVisible` остаются для итогового текста инспектора и
+  журнала. Состояние доступно в `/api/inspector/state` полями `stage2_text`,
+  `stage2_percent`, `stage2_busy`, `stage2_visible`, `stage2_notice_visible`,
+  `stage2_bar_visible`.
 - **Внешняя плашка S→C (`Stage2ReceiveToast.cs`, клиент 0.1.413+).** `PassportActivity`
   дополнительно имеет `External=true` только у событий входящего файлового/папочного
   паспорта с сервера (`stage2-wait`, `stage2-target`, приёмный `stage2-progress`,

@@ -225,7 +225,7 @@
     </Border>
 
     <!-- ============ Статус передачи этапа 2 в окне подключения ============ -->
-    <Border Name="Stage2StatusBar" IsVisible="{Binding Clipboard.Stage2StatusVisible}"
+    <Border Name="Stage2StatusBar" IsVisible="{Binding Clipboard.Stage2NoticeVisible}"
             VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Margin="14,0,462,14"
             Padding="12,8" Background="{DynamicResource FlPanelBrush}"
             BorderBrush="{DynamicResource FlLineBrush}" BorderThickness="1"

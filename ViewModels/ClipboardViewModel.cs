@@ -52,7 +52,15 @@ public sealed class ClipboardViewModel : ViewModelBase
     private string _stage2Text = "";
     private double _stage2Percent;
     private bool _stage2Busy;
+    private bool _stage2NoticeVisible;
+    private int _stage2NoticeGeneration;
     private Stage2ReceiveToast? _receiveToast;
+
+    /// Итог передачи держим в окне подключения столько же, сколько внешняя плашка:
+    /// 7 секунд для «Готово» и 10 секунд для ошибки. Ожидание вставки и активная
+    /// передача не ограничены таймером. Полный текст остаётся в инспекторе и журнале.
+    private const int Stage2DoneNoticeSeconds = 7;
+    private const int Stage2ErrorNoticeSeconds = 10;
 
     public ClipboardViewModel(IClipboardService clipboard, IDialogService dialogs, IUiDispatcher ui, ILogger log)
     {
@@ -292,6 +300,15 @@ public sealed class ClipboardViewModel : ViewModelBase
     public bool Stage2StatusVisible => _stage2Text.Length > 0;
     public bool Stage2BarVisible => _stage2Busy;
 
+    /// Нижняя плашка окна подключения: появляется с каждым событием этапа 2 и
+    /// автоматически исчезает после итога. Не зависит от Stage2StatusVisible,
+    /// чтобы итог оставался доступен в инспекторе буфера.
+    public bool Stage2NoticeVisible
+    {
+        get => _stage2NoticeVisible;
+        private set => Set(ref _stage2NoticeVisible, value);
+    }
+
     private void OnPassportActivity(PassportActivity activity)
     {
         var line = activity.At.ToString("HH:mm:ss.fff") + " · " + activity.Text;
@@ -307,12 +324,41 @@ public sealed class ClipboardViewModel : ViewModelBase
                 Stage2Text = activity.Text;
                 Stage2Percent = Math.Clamp(activity.Percent, 0, 100);
                 Stage2Busy = activity.Busy;
+                UpdateStage2Notice(activity.Kind);
                 // Только входящие файлы/папки с сервера (External=true). Исходящая
                 // отправка C→S и текстовые/графические паспорта внешнюю плашку не будят.
                 if (activity.External) UpdateReceiveToast(activity);
             }
             Raise(nameof(InspectorServerId));
             Raise(nameof(InspectorServiceId));
+        });
+    }
+
+    /// Новое событие всегда показывает нижнюю плашку и отменяет прежний таймер.
+    /// Таймер запускается только на итоговых kind; wait/target/progress не прячем.
+    private void UpdateStage2Notice(string kind)
+    {
+        _stage2NoticeGeneration++;
+        Stage2NoticeVisible = true;
+
+        int seconds = kind switch
+        {
+            "stage2-sent" or "stage2-done" => Stage2DoneNoticeSeconds,
+            "stage2-error" => Stage2ErrorNoticeSeconds,
+            _ => 0
+        };
+        if (seconds > 0)
+            _ = HideStage2NoticeAsync(_stage2NoticeGeneration, TimeSpan.FromSeconds(seconds));
+    }
+
+    private async Task HideStage2NoticeAsync(int generation, TimeSpan delay)
+    {
+        await Task.Delay(delay).ConfigureAwait(false);
+        _ui.Post(() =>
+        {
+            // Если за это время пришло новое событие, старый таймер уже не актуален.
+            if (generation != _stage2NoticeGeneration) return;
+            Stage2NoticeVisible = false;
         });
     }
 
@@ -362,6 +408,7 @@ public sealed class ClipboardViewModel : ViewModelBase
                "\",\"stage2_percent\":" + Stage2Percent.ToString("0", System.Globalization.CultureInfo.InvariantCulture) +
                ",\"stage2_busy\":" + (Stage2Busy ? "true" : "false") +
                ",\"stage2_visible\":" + (Stage2StatusVisible ? "true" : "false") +
+               ",\"stage2_notice_visible\":" + (Stage2NoticeVisible ? "true" : "false") +
                ",\"stage2_bar_visible\":" + (Stage2BarVisible ? "true" : "false") +
                "," + (_receiveToast?.StateJson() ??
                       "\"toast_visible\":false,\"toast_topmost\":false,\"toast_busy\":false,\"toast_bar_visible\":false,\"toast_hiding\":false,\"toast_percent\":0,\"toast_text\":\"\",\"toast_x\":0,\"toast_y\":0,\"toast_width\":0,\"toast_height\":0,\"toast_handle\":0,\"toast_screen_workarea\":{\"x\":0,\"y\":0,\"width\":0,\"height\":0}") + "}";
