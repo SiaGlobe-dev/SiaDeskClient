@@ -21,9 +21,9 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
-    <Version>0.1.416</Version>
-    <FileVersion>0.1.416</FileVersion>
-    <AssemblyVersion>0.1.416</AssemblyVersion>
+    <Version>0.1.420</Version>
+    <FileVersion>0.1.420</FileVersion>
+    <AssemblyVersion>0.1.420</AssemblyVersion>
     <!-- SessionView получает ViewModel в конструктор: разметка грузится из кода
          (AvaloniaXamlLoader.Load(this)), а не через runtime loader по URI. -->
     <NoWarn>$(NoWarn);AVLN3001</NoWarn>

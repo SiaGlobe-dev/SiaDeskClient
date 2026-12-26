@@ -503,6 +503,13 @@
     "settings.stream_window.grid_presets.middle.name": "Средне 24 × 16",
     "settings.stream_window.grid_presets.middle.hint": "Видео и браузер: сбалансированная сетка и меньше служебных данных.",
     "settings.stream_window.grid_presets.coarse.name": "Крупно 48 × 32",
-    "settings.stream_window.grid_presets.coarse.hint": "Медленный канал: меньше квадратов, меньше служебных данных."
+    "settings.stream_window.grid_presets.coarse.hint": "Медленный канал: меньше квадратов, меньше служебных данных.",
+    "toast.stage2.waiting": "Ожидание вставки",
+    "toast.stage2.receiving": "Приём с сервера",
+    "toast.stage2.done": "Готово",
+    "toast.stage2.error": "Ошибка",
+    "toast.stage2.close_tip": "Закрыть окно ожидания",
+    "stage2.wait_timeout_fmt": "Ожидание вставки завершено: {0} секунд истекли — вставка больше не запускает передачу.",
+    "stage2.wait_closed": "Ожидание вставки закрыто вручную — вставка больше не запускает передачу."
   }
 }

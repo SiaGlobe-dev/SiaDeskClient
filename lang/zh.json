@@ -503,6 +503,13 @@
     "settings.stream_window.grid_presets.middle.name": "中等 24 × 16",
     "settings.stream_window.grid_presets.middle.hint": "视频与浏览器：均衡网格，开销更少。",
     "settings.stream_window.grid_presets.coarse.name": "粗略 48 × 32",
-    "settings.stream_window.grid_presets.coarse.hint": "慢速网络：更少的方块与开销。"
+    "settings.stream_window.grid_presets.coarse.hint": "慢速网络：更少的方块与开销。",
+    "toast.stage2.waiting": "等待粘贴",
+    "toast.stage2.receiving": "正在从服务器接收",
+    "toast.stage2.done": "完成",
+    "toast.stage2.error": "错误",
+    "toast.stage2.close_tip": "关闭等待窗口",
+    "stage2.wait_timeout_fmt": "粘贴等待已结束：{0} 秒已到——此后粘贴不会再启动传输。",
+    "stage2.wait_closed": "已手动关闭粘贴等待——此后粘贴不会再启动传输。"
   }
 }

@@ -503,6 +503,13 @@
     "settings.stream_window.grid_presets.middle.name": "Medium 24 × 16",
     "settings.stream_window.grid_presets.middle.hint": "Video and browser: a balanced grid with less overhead.",
     "settings.stream_window.grid_presets.coarse.name": "Coarse 48 × 32",
-    "settings.stream_window.grid_presets.coarse.hint": "Slow links: fewer squares and less overhead."
+    "settings.stream_window.grid_presets.coarse.hint": "Slow links: fewer squares and less overhead.",
+    "toast.stage2.waiting": "Waiting for paste",
+    "toast.stage2.receiving": "Receiving from server",
+    "toast.stage2.done": "Done",
+    "toast.stage2.error": "Error",
+    "toast.stage2.close_tip": "Close waiting window",
+    "stage2.wait_timeout_fmt": "Paste waiting ended: {0} seconds elapsed — pasting will no longer start a transfer.",
+    "stage2.wait_closed": "Paste waiting was closed manually — pasting will no longer start a transfer."
   }
 }

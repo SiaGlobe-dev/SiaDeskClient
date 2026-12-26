@@ -39,14 +39,87 @@ public sealed partial class ClipboardService
     private string? _stagedPassportFile;
     private string? _trackedPassportFile;
     private string? _trackedPassportId;
+    private long _trackedPassportGeneration;
+    private long _passportGenerationCounter;
+    private string _lastClaimedPassportId = "";
     private long _trackedSinceMs;
     private long _lastPasteScanMs;
     private volatile bool _autoPassport = true;
+
+    /// Единый срок ожидания вставки для фонового watcher, UI-таймера и прогресса.
+    public const int PendingPasteWaitSeconds = 20;
 
     public bool AutoPassport { get => _autoPassport; set => _autoPassport = value; }
 
     public string ActivePassportJson { get { lock (_stage1Sync) return _activePassportJson; } }
     public string ActivePassportId { get { lock (_stage1Sync) return _activePassportId; } }
+    public bool HasPendingPaste { get { lock (_stage1Sync) return _trackedPassportFile is not null; } }
+
+    /// Диагностический стенд для /api/stage2/toast-test?arm=1: отмечает существующий
+    /// временный файл в служебной папке как ожидающий вставки. Активное реальное
+    /// ожидание не перезаписывает; буфер Windows и передача не затрагиваются.
+    internal bool ArmPendingPasteForTest(string id)
+    {
+        try
+        {
+            string path = Path.Combine(StageDir, "__toast-test-pending.json");
+            File.WriteAllText(path, "{\"test\":true}", new UTF8Encoding(false));
+            lock (_stage1Sync)
+            {
+                if (_trackedPassportFile is not null || _trackedPassportId is not null) return false;
+                _trackedPassportFile = path;
+                _trackedPassportId = id;
+                _trackedPassportGeneration = ++_passportGenerationCounter;
+                _trackedSinceMs = Environment.TickCount64;
+                _lastPasteScanMs = 0;
+                _stage2SeenTargets.Clear();
+            }
+            Log("тест: подготовлено ожидание вставки " + id);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    /// Ручное закрытие плашки ожидания или её 20-секундный таймаут. Забываем только
+    /// ещё ожидающий паспорт: атомарно принятая вставка и активная передача этапа 2
+    /// продолжают работать, а устаревший callback не может отменить новый паспорт.
+    public PasteCancelOutcome CancelPendingPaste(string reason = "user", string? expectedPassportId = null)
+    {
+        string? id = null;
+        PasteCancelOutcome outcome;
+        lock (_stage1Sync)
+        {
+            bool awaiting = _trackedPassportFile is not null || _trackedPassportId is not null;
+            if (awaiting && (expectedPassportId is null
+                             || string.Equals(_trackedPassportId, expectedPassportId, StringComparison.Ordinal)))
+            {
+                id = _trackedPassportId;
+                _trackedPassportFile = null;
+                _trackedPassportId = null;
+                _trackedPassportGeneration = 0;
+                _trackedSinceMs = 0;
+                _lastPasteScanMs = 0;
+                _stage2SeenTargets.Clear();
+                outcome = PasteCancelOutcome.Cancelled;
+            }
+            else if (expectedPassportId is not null
+                     && string.Equals(_lastClaimedPassportId, expectedPassportId, StringComparison.Ordinal))
+                outcome = PasteCancelOutcome.AlreadyAccepted;
+            else
+                outcome = PasteCancelOutcome.None;
+        }
+
+        if (outcome != PasteCancelOutcome.Cancelled)
+        {
+            Log("буфер: ожидание вставки уже не активно (" + reason + ", " + outcome + ")");
+            return outcome;
+        }
+
+        string how = reason == "timeout" ? "истекло время ожидания" : "закрыто вручную";
+        Log("буфер: ожидание вставки " + id + " отменено — " + how + "; вставка больше не запускает передачу");
+        return outcome;
+    }
+
     public string ConnectedServerInstanceId { get { lock (_stage1Sync) return _serverInstanceId; } }
     public string ServiceInstanceId { get { lock (_stage1Sync) return _serviceInstanceId; } }
 
@@ -372,6 +445,8 @@ public sealed partial class ClipboardService
                 _stagedPassportFile = path;
                 _trackedPassportFile = path;
                 _trackedPassportId = id;
+                _trackedPassportGeneration = ++_passportGenerationCounter;
+                _lastClaimedPassportId = "";
                 _trackedSinceMs = Environment.TickCount64;
                 _lastPasteScanMs = 0;
                 _stage2SeenTargets.Clear();
@@ -387,7 +462,7 @@ public sealed partial class ClipboardService
             {
                 // Текст/картинка: не ждём папки — сразу запрашиваем реальные байты
                 // и восстанавливаем их в системном буфере Windows для Ctrl+V.
-                lock (_stage1Sync) { _trackedPassportFile = null; _trackedPassportId = null; }
+                lock (_stage1Sync) { _trackedPassportFile = null; _trackedPassportId = null; _trackedPassportGeneration = 0; }
                 _ = Task.Run(() => Stage2ReceiveAsync(id, pretty, "", true));
             }
             else
@@ -410,6 +485,8 @@ public sealed partial class ClipboardService
         {
             _trackedPassportFile = null;
             _trackedPassportId = null;
+            _trackedPassportGeneration = 0;
+            _lastClaimedPassportId = "";
             _stage2SeenTargets.Clear();
         }
         try
@@ -430,21 +507,46 @@ public sealed partial class ClipboardService
     {
         string? file;
         string? id;
+        long generation;
+        long trackedSince;
         lock (_stage1Sync)
         {
             file = _trackedPassportFile;
             id = _trackedPassportId;
+            generation = _trackedPassportGeneration;
+            trackedSince = _trackedSinceMs;
         }
-        if (file is null || id is null) return;
+        if (file is null || id is null || generation == 0) return;
 
         var now = Environment.TickCount64;
-        if (now - _trackedSinceMs > 1_800_000)
+        // Срок ожидания един для фонового watcher, UI-таймера и полосы прогресса.
+        // Даже если UI-поток задержался, поздняя вставка после 20 секунд не принимается.
+        if (now - trackedSince > PendingPasteWaitSeconds * 1000L)
         {
-            lock (_stage1Sync) { _trackedPassportFile = null; _trackedPassportId = null; }
+            bool expired = false;
+            lock (_stage1Sync)
+            {
+                if (_trackedPassportGeneration == generation && _trackedPassportId == id)
+                {
+                    _trackedPassportFile = null;
+                    _trackedPassportId = null;
+                    _trackedPassportGeneration = 0;
+                    _trackedSinceMs = 0;
+                    _lastPasteScanMs = 0;
+                    _stage2SeenTargets.Clear();
+                    expired = true;
+                }
+            }
+            if (expired)
+                Log("буфер: ожидание вставки " + id + " истекло — " + PendingPasteWaitSeconds + " секунд; вставка больше не запускает передачу");
             return;
         }
-        if (now - _lastPasteScanMs < 450) return;
-        _lastPasteScanMs = now;
+        lock (_stage1Sync)
+        {
+            if (_trackedPassportGeneration != generation) return;
+            if (now - _lastPasteScanMs < 450) return;
+            _lastPasteScanMs = now;
+        }
 
         var fileName = Path.GetFileName(file);
         var stageRoot = Path.GetFullPath(StageDir).TrimEnd('\\');
@@ -461,24 +563,32 @@ public sealed partial class ClipboardService
                 var signature = File.GetLastWriteTimeUtc(candidate).Ticks ^ File.GetCreationTimeUtc(candidate).Ticks;
                 lock (_stage1Sync)
                 {
-                    if (_trackedPassportId != id) return;
+                    if (_trackedPassportGeneration != generation || _trackedPassportId != id || _trackedPassportFile != file) return;
                     if (_stage2SeenTargets.TryGetValue(candidate, out var previous) && previous == signature) continue;
                 }
                 if (new FileInfo(candidate).Length != expectedLength) continue;
                 if (new FileInfo(file).Length != expectedLength) continue;
                 if (File.ReadAllBytes(candidate).AsSpan().SequenceEqual(File.ReadAllBytes(file)) == false) continue;
 
+                string activeJson;
                 lock (_stage1Sync)
                 {
-                    if (_trackedPassportId != id) return;
+                    // Атомарный claim: либо эта вставка забирает ожидание и запускает
+                    // передачу, либо крестик/таймаут уже снял ожидание — тогда выходим.
+                    if (_trackedPassportGeneration != generation || _trackedPassportId != id || _trackedPassportFile != file) return;
                     // Файл-паспорт остаётся в цели. Помним сигнатуру этой вставки,
                     // чтобы не запускать повторный цикл на каждом тике, но заметить
                     // новую вставку в другую папку или перезапись файла.
                     _stage2SeenTargets[candidate] = signature;
+                    _trackedPassportFile = null;
+                    _trackedPassportId = null;
+                    _trackedPassportGeneration = 0;
+                    _trackedSinceMs = 0;
+                    _lastPasteScanMs = 0;
+                    _lastClaimedPassportId = id;
+                    activeJson = _activePassportJson;
                 }
                 var text = "JSON-файл " + fileName + " вставлен в целевую папку: " + folder;
-                string activeJson;
-                lock (_stage1Sync) activeJson = _activePassportJson;
                 Log("буфер: " + text);
                 RaisePassportActivity("pasted", text, id, activeJson);
                 _ = Task.Run(() => Stage2ReceiveAsync(id, activeJson, folder, false));

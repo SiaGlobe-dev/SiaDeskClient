@@ -41,6 +41,16 @@ public sealed record ClipboardRequest(string Packet, string ResId);
 /// Буфер обмена как сервис: паспорт, передача файлов и текста, приём с сервера
 /// и слежение за буфером Windows. Ни одного окна и ни одной статической переменной:
 /// всё состояние живёт в этом объекте, а UI подписывается на события.
+public enum PasteCancelOutcome
+{
+    /// Ожидания этого паспорта уже нет (снято ранее или заменено другим).
+    None = 0,
+    /// Ожидание ещё было активно и отменено этим вызовом.
+    Cancelled = 1,
+    /// Вставка уже атомарно принята сервисом — передачу отменять нельзя.
+    AlreadyAccepted = 2
+}
+
 public interface IClipboardService
 {
     ClipboardEndpoint? Endpoint { get; }
@@ -53,6 +63,9 @@ public interface IClipboardService
     string InstanceId { get; }
     string ActivePassportJson { get; }
     string ActivePassportId { get; }
+    /// <summary>Отменяет только ещё ожидающий паспорт: принятую вставку/передачу не трогает.</summary>
+    PasteCancelOutcome CancelPendingPaste(string reason = "user", string? expectedPassportId = null);
+    bool HasPendingPaste { get; }
     string ConnectedServerInstanceId { get; }
     string ServiceInstanceId { get; }
 

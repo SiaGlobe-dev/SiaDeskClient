@@ -385,6 +385,46 @@ public static class ApiServer
                             break;
                         }
 
+                    // Живая проверка внешней плашки приёма без серверного сеанса.
+                    // ?kind=stage2-wait|stage2-progress|stage2-done|stage2-error
+                    // &text=…&percent=0..100&busy=0|1 — обновляет ту же модель и то же окно.
+                    case "/api/stage2/toast-test":
+                        {
+                            if (_clipboard is null) { body = "{\"ok\":false,\"error\":\"нет модели буфера\"}"; break; }
+                            string kind = ctx.Request.QueryString["kind"] ?? "stage2-wait";
+                            string text = ctx.Request.QueryString["text"]
+                                ?? "Ожидание вставки JSON-паспорта 1798244628-dc747d14-9b4b-4fe6-ad58-311a2b0d4f59.json в целевую папку…";
+                            int.TryParse(ctx.Request.QueryString["percent"], out int toastPercent);
+                            string rawBusy = ctx.Request.QueryString["busy"] ?? "";
+                            bool toastBusy = rawBusy is "1" or "true" or "on";
+                            string testPassportId = "";
+                            if (kind == "stage2-wait")
+                            {
+                                // Живой предпросмотр ожидания всегда идёт через атомарный
+                                // тестовый pending и не может перезаписать реальное ожидание.
+                                if (ctx.Request.QueryString["arm"] != "1")
+                                {
+                                    body = "{\"ok\":false,\"error\":\"для предпросмотра ожидания нужен явный arm=1\"}";
+                                    break;
+                                }
+                                if (_clipboardService is not ClipboardService concrete)
+                                {
+                                    body = "{\"ok\":false,\"error\":\"тестовое ожидание недоступно\"}";
+                                    break;
+                                }
+                                testPassportId = "1798244628-toast-test";
+                                if (!concrete.ArmPendingPasteForTest(testPassportId))
+                                {
+                                    body = "{\"ok\":false,\"error\":\"уже есть активное ожидание вставки\"}";
+                                    break;
+                                }
+                            }
+                            Dispatcher.UIThread.Invoke(() => _clipboard.TestReceiveToast(
+                                kind, text, toastPercent, toastBusy, testPassportId));
+                            body = "{\"ok\":true,\"armed\":" + (testPassportId.Length > 0 ? "true" : "false") + "}";
+                            break;
+                        }
+
                     case "/api/ping":
                         body = "{\"ok\":true}";
                         break;

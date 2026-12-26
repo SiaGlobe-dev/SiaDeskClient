@@ -55,10 +55,14 @@ public sealed class ClipboardViewModel : ViewModelBase
     private bool _stage2NoticeVisible;
     private int _stage2NoticeGeneration;
     private Stage2ReceiveToast? _receiveToast;
+    private string _lastToastDismissReason = "";
+    private bool _lastToastCancelHadPending;
+    private string _waitingPassportId = "";
 
     /// Итог передачи держим в окне подключения столько же, сколько внешняя плашка:
-    /// 7 секунд для «Готово» и 10 секунд для ошибки. Ожидание вставки и активная
-    /// передача не ограничены таймером. Полный текст остаётся в инспекторе и журнале.
+    /// 7 секунд для «Готово» и 10 секунд для ошибки. Ожидание вставки имеет свой
+    /// 20-секундный убывающий прогресс и крестик; активная передача не ограничена
+    /// таймером. Полный текст остаётся в инспекторе и журнале.
     private const int Stage2DoneNoticeSeconds = 7;
     private const int Stage2ErrorNoticeSeconds = 10;
 
@@ -366,13 +370,58 @@ public sealed class ClipboardViewModel : ViewModelBase
     {
         try
         {
-            _receiveToast ??= new Stage2ReceiveToast();
+            if (_receiveToast is null)
+            {
+                _receiveToast = new Stage2ReceiveToast();
+                _receiveToast.Dismissed += OnReceiveToastDismissed;
+            }
+            _waitingPassportId = activity.Kind == "stage2-wait" ? activity.PassportId : "";
             _receiveToast.Update(activity.Kind, activity.Text, activity.Percent, activity.Busy);
         }
         catch (Exception ex)
         {
             _log.Error("всплывающее окно приёма файлов: ", ex);
         }
+    }
+
+    /// Крестик плашки или её 20-секундный таймаут: закрываем ожидание и забываем
+    /// отслеживаемый JSON, чтобы поздняя вставка уже не запускала передачу.
+    /// Вызывается синхронно на UI-потоке; сервис под своим lock решает, кто победил.
+    /// true — ожидание отменено, окно можно убирать; false — вставка уже принята
+    /// сервисом, окно остаётся до первого события прогресса этой передачи.
+    private bool OnReceiveToastDismissed(string reason)
+    {
+        if (reason is not ("user" or "timeout")) return true;
+        string? expected = string.IsNullOrWhiteSpace(_waitingPassportId) ? null : _waitingPassportId;
+        PasteCancelOutcome outcome = PasteCancelOutcome.None;
+        try { outcome = _clipboard.CancelPendingPaste(reason, expected); }
+        catch (Exception ex) { _log.Error("отмена ожидания вставки: ", ex); }
+        if (outcome == PasteCancelOutcome.AlreadyAccepted)
+        {
+            // Гонку выиграла вставка: не показываем ложное «закрыто» и не сбрасываем
+            // прогресс уже начатой передачи. Ждём stage2-progress этой же плашки.
+            _lastToastDismissReason = "accepted";
+            _lastToastCancelHadPending = false;
+            _waitingPassportId = "";
+            return false;
+        }
+        _lastToastDismissReason = reason;
+        _lastToastCancelHadPending = outcome == PasteCancelOutcome.Cancelled;
+        Stage2Busy = false;
+        Stage2Percent = 0;
+        Stage2Text = reason == "timeout"
+            ? _loc.Format("stage2.wait_timeout_fmt", ClipboardService.PendingPasteWaitSeconds)
+            : _loc["stage2.wait_closed"];
+        Stage2NoticeVisible = false;
+        _waitingPassportId = "";
+        return true;
+    }
+
+    /// Тестовый предпросмотр через локальный API с тем же токеном; окно и таймеры настоящие.
+    public void TestReceiveToast(string kind, string text, int percent, bool busy, string passportId = "")
+    {
+        OnPassportActivity(new PassportActivity(
+            DateTime.Now, kind, text, passportId, "", busy, 0, 0, percent, true));
     }
 
     private void OnPassportStateChanged()
@@ -410,6 +459,9 @@ public sealed class ClipboardViewModel : ViewModelBase
                ",\"stage2_visible\":" + (Stage2StatusVisible ? "true" : "false") +
                ",\"stage2_notice_visible\":" + (Stage2NoticeVisible ? "true" : "false") +
                ",\"stage2_bar_visible\":" + (Stage2BarVisible ? "true" : "false") +
+               ",\"toast_dismiss_reason\":\"" + JsonEscape(_lastToastDismissReason) + "\"" +
+               ",\"toast_cancel_had_pending\":" + (_lastToastCancelHadPending ? "true" : "false") +
+               ",\"pending_paste\":" + (_clipboard.HasPendingPaste ? "true" : "false") +
                "," + (_receiveToast?.StateJson() ??
                       "\"toast_visible\":false,\"toast_topmost\":false,\"toast_busy\":false,\"toast_bar_visible\":false,\"toast_hiding\":false,\"toast_percent\":0,\"toast_text\":\"\",\"toast_x\":0,\"toast_y\":0,\"toast_width\":0,\"toast_height\":0,\"toast_handle\":0,\"toast_screen_workarea\":{\"x\":0,\"y\":0,\"width\":0,\"height\":0}") + "}";
     }
