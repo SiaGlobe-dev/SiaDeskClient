@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -44,6 +45,9 @@ public sealed class StreamSettingsWindow : StandardWindow
     private readonly TextBlock _qualityValue;
     private readonly TextBlock _chromaValue;
     private readonly List<Action> _languageBindings = new();
+    private readonly Dictionary<string, TextBlock> _texts = new();
+    private Action<int>? _selectTab;
+    private ScrollViewer? _squaresPage;
     private bool _closed;
     private bool _bulkUpdate;
 
@@ -224,6 +228,7 @@ public sealed class StreamSettingsWindow : StandardWindow
 
         // ---------------- Общий каркас SiaBlank ----------------
         var pages = new Control[] { flowPage, squaresPage };
+        _squaresPage = squaresPage;
         var navButtons = new[]
         {
             NavButton("settings.stream_window.nav.stream"),
@@ -238,6 +243,7 @@ public sealed class StreamSettingsWindow : StandardWindow
                 SetPrimary(navButtons[i], i == index);
             }
         }
+        _selectTab = SelectTab;
 
         for (var i = 0; i < navButtons.Length; i++)
         {
@@ -318,8 +324,59 @@ public sealed class StreamSettingsWindow : StandardWindow
         };
         if (muted) text.Muted();
         else text.Body();
+        _texts[key] = text;
         _languageBindings.Add(() => text.Text = Loc[key]);
         return text;
+    }
+
+    // Локальная диагностика окна «Квадраты»: фактические отображаемые TextBlocks
+    // после смены языка и прокрутки, без подмены строк в обход словарей.
+    public void SelectSquaresForTest() => _selectTab?.Invoke(1);
+
+    public void ScrollSquaresForTest(double y)
+    {
+        if (_squaresPage is null) return;
+        var max = Math.Max(0, _squaresPage.Extent.Height - _squaresPage.Viewport.Height);
+        _squaresPage.Offset = new Vector(0, Math.Clamp(y, 0, max));
+    }
+
+    public string GridPresetsStateJson()
+    {
+        var keys = new[]
+        {
+            "settings.stream_window.grid_presets.heading",
+            "settings.stream_window.grid_presets.note",
+            "settings.stream_window.grid_presets.fine.name",
+            "settings.stream_window.grid_presets.fine.hint",
+            "settings.stream_window.grid_presets.middle.name",
+            "settings.stream_window.grid_presets.middle.hint",
+            "settings.stream_window.grid_presets.coarse.name",
+            "settings.stream_window.grid_presets.coarse.hint"
+        };
+        var texts = new JsonObject();
+        foreach (var key in keys)
+        {
+            if (!_texts.TryGetValue(key, out var block)) continue;
+            texts[key] = new JsonObject
+            {
+                ["text"] = block.Text ?? "",
+                ["font_size"] = block.FontSize,
+                ["width"] = Math.Round(block.Bounds.Width, 2),
+                ["height"] = Math.Round(block.Bounds.Height, 2)
+            };
+        }
+        return new JsonObject
+        {
+            ["ok"] = true,
+            ["language"] = Localizer.Instance.Language,
+            ["window_width"] = Math.Round(Bounds.Width, 2),
+            ["window_height"] = Math.Round(Bounds.Height, 2),
+            ["squares_visible"] = _squaresPage?.IsVisible ?? false,
+            ["scroll_offset"] = Math.Round(_squaresPage?.Offset.Y ?? 0, 2),
+            ["extent_height"] = Math.Round(_squaresPage?.Extent.Height ?? 0, 2),
+            ["viewport_height"] = Math.Round(_squaresPage?.Viewport.Height ?? 0, 2),
+            ["texts"] = texts
+        }.ToJsonString();
     }
 
     private Button NavButton(string key)

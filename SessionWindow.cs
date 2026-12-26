@@ -219,6 +219,10 @@ public sealed class SessionWindow : StandardWindow
         _streamSettings.Show();
     }
 
+    // Локальная проверка «Дополнительные настройки → Квадраты» без мышки.
+    public void OpenStreamSettingsForTest() => OpenStreamSettings();
+    public StreamSettingsWindow? StreamSettingsView => _streamSettings;
+
     // ---------------------------------------------------------------- панель
 
     /// Блок управления сеансом в центре первой шапки SiaBlank: кнопка режима (глаз/мышь),

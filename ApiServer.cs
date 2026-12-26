@@ -465,6 +465,42 @@ public static class ApiServer
                         body = "{\"ok\":true}";
                         break;
 
+                    // Живая проверка «Дополнительные настройки → Квадраты»: открыть
+                    // немодальное окно, выбрать вкладку и прочитать фактические тексты.
+                    case "/api/stream-settings":
+                        body = Dispatcher.UIThread.Invoke(() =>
+                        {
+                            if (_sessions?.Current is not SessionWindow streamSession)
+                                return "{\"ok\":false,\"error\":\"нет окна подключения\"}";
+                            streamSession.OpenStreamSettingsForTest();
+                            if ((ctx.Request.QueryString["tab"] ?? "") == "squares")
+                                streamSession.StreamSettingsView?.SelectSquaresForTest();
+                            return "{\"ok\":true}";
+                        });
+                        break;
+
+                    case "/api/stream-settings/state":
+                        body = Dispatcher.UIThread.Invoke(() =>
+                            _sessions?.Current is SessionWindow streamStateSession
+                                ? streamStateSession.StreamSettingsView?.GridPresetsStateJson()
+                                  ?? "{\"ok\":false,\"error\":\"окно не открыто\"}"
+                                : "{\"ok\":false,\"error\":\"нет окна подключения\"}");
+                        break;
+
+                    case "/api/stream-settings/squares":
+                        body = Dispatcher.UIThread.Invoke(() =>
+                        {
+                            if (_sessions?.Current is not SessionWindow squaresSession || squaresSession.StreamSettingsView is not { } streamView)
+                                return "{\"ok\":false,\"error\":\"окно не открыто\"}";
+                            streamView.SelectSquaresForTest();
+                            if (ctx.Request.QueryString["scroll"] is { Length: > 0 } scroll &&
+                                double.TryParse(scroll, System.Globalization.NumberStyles.Float,
+                                    System.Globalization.CultureInfo.InvariantCulture, out var y))
+                                streamView.ScrollSquaresForTest(y);
+                            return streamView.GridPresetsStateJson();
+                        });
+                        break;
+
                     case "/api/scanner":
                         Dispatcher.UIThread.Post(() => (_window as MainWindow)?.OpenScannerForTest());
                         body = "{\"ok\":true}";

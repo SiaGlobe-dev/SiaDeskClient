@@ -46,7 +46,7 @@ public sealed partial class SessionView : UserControl
     private WriteableBitmap? _wb;
     private byte[] _row = new byte[1 << 16];
 
-    // Сетка умных квадратов: по умолчанию «Мелко 12×8», дальше — из config.json.
+// Сетка умных квадратов: по умолчанию «Крупная сетка 12 × 8», дальше — из config.json.
     private int _cols = 12;
     private int _rows = 8;
     private int _tol = 8;
