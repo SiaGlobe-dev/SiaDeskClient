@@ -36,6 +36,7 @@ public sealed class ApplicationSettingsWindow : StandardWindow
 
     public ApplicationSettingsWindow()
     {
+        (Program.Services?.GetService(typeof(Services.IUsageBeacon)) as Services.IUsageBeacon)?.SettingsOpened();
         SetFormSize(940, 760, 780, 620);
         ConfigureHeader("settings.title", "settings.subtitle");
         Localizer.Instance.PropertyChanged += OnLocalizationChanged;

@@ -394,9 +394,10 @@ public static class ApiServer
                             break;
                         }
 
-                    // Живая проверка внешней плашки приёма без серверного сеанса.
+                    // Живая проверка событий буфера без серверного сеанса.
                     // ?kind=stage2-wait|stage2-progress|stage2-done|stage2-error
-                    // &text=…&percent=0..100&busy=0|1 — обновляет ту же модель и то же окно.
+                    // &text=…&percent=0..100&busy=0|1 — обновляет ту же модель,
+                    // инспектор и короткий отклик «Скопировано» в шапке сеанса.
                     case "/api/stage2/toast-test":
                         {
                             if (_clipboard is null) { body = "{\"ok\":false,\"error\":\"нет модели буфера\"}"; break; }
@@ -428,7 +429,7 @@ public static class ApiServer
                                     break;
                                 }
                             }
-                            Dispatcher.UIThread.Invoke(() => _clipboard.TestReceiveToast(
+                            Dispatcher.UIThread.Invoke(() => _clipboard.TestStage2Activity(
                                 kind, text, toastPercent, toastBusy, testPassportId));
                             body = "{\"ok\":true,\"armed\":" + (testPassportId.Length > 0 ? "true" : "false") + "}";
                             break;
@@ -563,6 +564,21 @@ public static class ApiServer
                                 return main.MaskVisualStateJson();
                             }
                             return "{\"ok\":false,\"error\":\"нет главного окна\"}";
+                        });
+                        break;
+                    }
+
+                    // Видимость полосы ID — отдельная настройка, не кнопка приватности.
+                    // ?on=0|1 — тот же путь чекбокса; без параметра только состояние.
+                    case "/api/instance-ids":
+                    {
+                        body = Dispatcher.UIThread.Invoke(() =>
+                        {
+                            if (_window is not MainWindow main)
+                                return "{\"ok\":false,\"error\":\"нет главного окна\"}";
+                            var raw = ctx.Request.QueryString["on"] ?? "";
+                            if (raw is "0" or "1") main.SetShowInstanceIdsForTest(raw == "1");
+                            return main.InstanceIdsStateJson();
                         });
                         break;
                     }

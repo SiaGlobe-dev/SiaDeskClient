@@ -21,9 +21,9 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
-    <Version>0.1.430</Version>
-    <FileVersion>0.1.430</FileVersion>
-    <AssemblyVersion>0.1.430</AssemblyVersion>
+    <Version>0.1.437</Version>
+    <FileVersion>0.1.437</FileVersion>
+    <AssemblyVersion>0.1.437</AssemblyVersion>
     <!-- SessionView получает ViewModel в конструктор: разметка грузится из кода
          (AvaloniaXamlLoader.Load(this)), а не через runtime loader по URI. -->
     <NoWarn>$(NoWarn);AVLN3001</NoWarn>
@@ -39,10 +39,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\SiaKitsLab\Kits\SiaChromeKit\SiaChromeKit.csproj" />
-    <ProjectReference Include="..\..\..\SiaKitsLab\Kits\SiaHeaderKit\SiaHeaderKit.csproj" />
-    <ProjectReference Include="..\..\..\SiaKitsLab\Kits\SiaSettingsKit\SiaSettingsKit.csproj" />
-    <ProjectReference Include="..\..\..\SiaKitsLab\Kits\SiaButtonKit\SiaButtonKit.csproj" />
+    <ProjectReference Include="..\..\SiaKitsLab\Kits\SiaChromeKit\SiaChromeKit.csproj" />
+    <ProjectReference Include="..\..\SiaKitsLab\Kits\SiaHeaderKit\SiaHeaderKit.csproj" />
+    <ProjectReference Include="..\..\SiaKitsLab\Kits\SiaSettingsKit\SiaSettingsKit.csproj" />
+    <ProjectReference Include="..\..\SiaKitsLab\Kits\SiaButtonKit\SiaButtonKit.csproj" />
   </ItemGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets\icon.ico" />

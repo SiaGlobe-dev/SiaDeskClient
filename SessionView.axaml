@@ -224,23 +224,6 @@
       </Border>
     </Border>
 
-    <!-- ============ Статус передачи этапа 2 в окне подключения ============ -->
-    <Border Name="Stage2StatusBar" IsVisible="{Binding Clipboard.Stage2NoticeVisible}"
-            VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Margin="14,0,462,14"
-            Padding="12,8" Background="{DynamicResource FlPanelBrush}"
-            BorderBrush="{DynamicResource FlLineBrush}" BorderThickness="1"
-            CornerRadius="{DynamicResource FlCardRadius}">
-      <StackPanel Spacing="5">
-        <TextBlock Text="{Binding Clipboard.Stage2Text}" FontSize="13" TextWrapping="Wrap"
-                   Foreground="{DynamicResource FlTextBrush}"/>
-        <ProgressBar IsVisible="{Binding Clipboard.Stage2BarVisible}" Height="6"
-                     Minimum="0" Maximum="100" Value="{Binding Clipboard.Stage2Percent}"
-                     Foreground="{DynamicResource FlAccentBrush}"
-                     Background="{DynamicResource FlPanelAltBrush}"
-                     CornerRadius="{DynamicResource FlButtonRadius}"/>
-      </StackPanel>
-    </Border>
-
     <!-- ============ Встроенный инспектор буфера (этап 1) ============
          Постоянная отладочная панель справа, Width=430: при ширине окна 1180+
          для удалённого рабочего стола остаётся более 60% площади. Старая
@@ -292,6 +275,10 @@
                        Foreground="{DynamicResource FlAccentBrush}"
                        Background="{DynamicResource FlPanelAltBrush}"
                        CornerRadius="{DynamicResource FlButtonRadius}"/>
+          <Button Classes="ghost" Padding="10,4" MinHeight="28" HorizontalAlignment="Left"
+                  IsVisible="{Binding Clipboard.PendingPasteActive}"
+                  Command="{Binding Clipboard.CancelPendingPasteCommand}"
+                  Content="{Binding Loc[inspector.cancel_wait], RelativeSource={RelativeSource AncestorType=UserControl}}"/>
         </StackPanel>
         <TextBlock DockPanel.Dock="Top"
                    Text="{Binding Loc[inspector.json], RelativeSource={RelativeSource AncestorType=UserControl}}"

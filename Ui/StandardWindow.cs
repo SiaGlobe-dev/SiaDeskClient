@@ -122,12 +122,19 @@ public partial class StandardWindow : Window
 
     protected void RefreshInstanceInfo() => _instanceBar?.Refresh();
 
+    /// Диагностика через локальный API: реально ли видна полоса ID в этом окне.
+    internal bool InstanceInfoBarVisible => _instanceBar?.IsVisible == true;
+
     private void OnThemeChanged() => Dispatcher.UIThread.Post(RefreshHeader);
 
     private void OnLocalizerChanged(object? sender, PropertyChangedEventArgs e) => Dispatcher.UIThread.Post(RefreshHeader);
 
-    /// Режим приватности переключили — полоса ID должна исчезнуть/вернуться сразу.
-    private void OnTileSettingsChanged() => Dispatcher.UIThread.Post(RefreshHeader);
+    /// Настройку видимости полосы ID переключили — обновляем сразу в том же такте.
+    private void OnTileSettingsChanged()
+    {
+        if (Dispatcher.UIThread.CheckAccess()) RefreshHeader();
+        else Dispatcher.UIThread.Post(RefreshHeader);
+    }
 
     private void RefreshHeader()
     {

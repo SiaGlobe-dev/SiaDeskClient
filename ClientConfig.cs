@@ -230,13 +230,13 @@ internal static class ClientConfig
 
     /// Настройки плиток: ширина, отступ между ними и что показывать на карточке.
     /// Живут в config.json в блоке "tiles" — что настроили, с тем и запускаемся.
-    public static (int Width, int Spacing, bool ShowPort, bool ShowButtons, int IpBlur, int PortBlur, int HeaderIpBlur, bool Mask) GetTiles()
+    public static (int Width, int Spacing, bool ShowPort, bool ShowButtons, int IpBlur, int PortBlur, int HeaderIpBlur, bool Mask, bool ShowInstanceIds) GetTiles()
     {
         try
         {
             var tiles = ReadRoot()["tiles"] as JsonObject;
             // Нет блока tiles / ошибка чтения — безопасное состояние по стандарту: данные скрыты.
-            if (tiles is null) return (240, 7, true, true, 0, 0, 0, true);
+            if (tiles is null) return (240, 7, true, true, 0, 0, 0, true, true);
 
             return (
                 Clamp(Number(tiles, "width", 240), 170, 360),
@@ -246,16 +246,17 @@ internal static class ClientConfig
                 Clamp(Number(tiles, "ip_blur", 0), 0, 12),
                 Clamp(Number(tiles, "port_blur", 0), 0, 12),
                 Clamp(Number(tiles, "header_ip_blur", 0), 0, 12),
-                Boolean(tiles, "mask", true));
+                Boolean(tiles, "mask", true),
+                Boolean(tiles, "show_instance_ids", true));
         }
         catch
         {
-            return (240, 7, true, true, 0, 0, 0, true);
+            return (240, 7, true, true, 0, 0, 0, true, true);
         }
     }
 
     public static void SetTiles(int width, int spacing, bool showPort, bool showButtons,
-        int ipBlur = 0, int portBlur = 0, int headerIpBlur = 0, bool mask = true)
+        int ipBlur = 0, int portBlur = 0, int headerIpBlur = 0, bool mask = true, bool showInstanceIds = true)
     {
         try
         {
@@ -270,7 +271,7 @@ internal static class ClientConfig
                 ["port_blur"] = Clamp(portBlur, 0, 12),
                 ["header_ip_blur"] = Clamp(headerIpBlur, 0, 12),
                 ["mask"] = mask,
-
+                ["show_instance_ids"] = showInstanceIds,
             };
 
             WriteRoot(root);

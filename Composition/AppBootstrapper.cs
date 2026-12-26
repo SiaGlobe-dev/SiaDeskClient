@@ -26,9 +26,11 @@ public static class AppBootstrapper
         services.AddHttpClient("local");
         services.AddHttpClient("screen");
         services.AddHttpClient("clipboard");
+        services.AddHttpClient("usage");
 
         services.AddSingleton<IConnectionRepository, JsonConnectionRepository>();
         services.AddSingleton<IIpService, IpService>();
+        services.AddSingleton<IUsageBeacon, UsageBeacon>();
         services.AddSingleton<IHealthService, HttpHealthService>();
         services.AddSingleton<ISadpScanner, SadpScanner>();
         services.AddSingleton<ILanScanner, LanScanner>();

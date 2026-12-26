@@ -163,6 +163,47 @@ public partial class MainWindow : Window
         return TileSettings.Mask;
     }
 
+    /// <summary>Публичная точка для локального API: чекбокс «Показывать номера клиента и сервера».</summary>
+    public bool SetShowInstanceIdsForTest(bool show)
+    {
+        if (TileSettings.ShowInstanceIds != show)
+        {
+            TileSettings.ShowInstanceIds = show;
+            TileSettings.Save();
+            TileSettings.Changed?.Invoke();
+            Program.Log("шапка: полоса ID = " + (show ? "вкл" : "выкл"));
+        }
+        return TileSettings.ShowInstanceIds;
+    }
+
+    /// <summary>Живая диагностика полосы ID: настройка, маска и видимость во всех открытых окнах.</summary>
+    public string InstanceIdsStateJson()
+    {
+        var bars = new System.Collections.Generic.List<string>();
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime life)
+        {
+            foreach (var w in life.Windows)
+            {
+                if (!w.IsVisible) continue;
+                bool? visible = w switch
+                {
+                    MainWindow => _instanceBar?.IsVisible,
+                    StandardWindow standard => standard.InstanceInfoBarVisible,
+                    _ => null
+                };
+                if (visible is bool b) bars.Add(w.GetType().Name + "=" + (b ? "1" : "0"));
+            }
+        }
+        return JsonSerializer.Serialize(new
+        {
+            ok = true,
+            show_instance_ids = TileSettings.ShowInstanceIds,
+            main_bar_visible = _instanceBar?.IsVisible == true,
+            mask = TileSettings.Mask,
+            bars
+        });
+    }
+
     /// <summary>Живая диагностика кнопки приватности: код иконки, tooltip и фактическая геометрия.</summary>
     public string MaskVisualStateJson()
     {
@@ -207,13 +248,22 @@ public partial class MainWindow : Window
         Avalonia.Threading.Dispatcher.UIThread.Post(ApplyHeaderState);
     }
 
-    /// Режим приватности влияет на полосу ID под шапкой главного окна.
+    /// Настройки плиток/приватности: кнопка-глазик и (отдельно) видимость полосы ID.
+    /// С UI-потока обновляем сразу, чтобы чекбокс применился в тот же такт.
     private void OnTileSettingsChanged()
-        => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        {
+            UpdateMaskButton();
+            ApplyHeaderState();
+            return;
+        }
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             UpdateMaskButton();
             ApplyHeaderState();
         });
+    }
 
     private void OnThemeClick(object? sender, RoutedEventArgs e)
     {

@@ -52,19 +52,18 @@ public sealed class ClipboardViewModel : ViewModelBase
     private string _stage2Text = "";
     private double _stage2Percent;
     private bool _stage2Busy;
-    private bool _stage2NoticeVisible;
-    private int _stage2NoticeGeneration;
-    private Stage2ReceiveToast? _receiveToast;
-    private string _lastToastDismissReason = "";
-    private bool _lastToastCancelHadPending;
+    private bool _copiedVisible;
+    private int _copiedGeneration;
+    private bool _pendingPasteActive;
+    private int _waitGeneration;
+    private string _lastWaitCancelReason = "";
+    private bool _lastWaitCancelHadPending;
     private string _waitingPassportId = "";
 
-    /// Итог передачи держим в окне подключения столько же, сколько внешняя плашка:
-    /// 7 секунд для «Готово» и 10 секунд для ошибки. Ожидание вставки имеет свой
-    /// 20-секундный убывающий прогресс и крестик; активная передача не ограничена
-    /// таймером. Полный текст остаётся в инспекторе и журнале.
-    private const int Stage2DoneNoticeSeconds = 7;
-    private const int Stage2ErrorNoticeSeconds = 10;
+    /// Короткий отклик «Скопировано» в верхней панели окна сеанса: гаснет сам
+    /// через 3 секунды, новое событие буфера отменяет прежний отсчёт.
+    /// Подробности, прогресс и ошибки остаются в инспекторе и журнале.
+    private const int CopiedNoticeSeconds = 3;
 
     public ClipboardViewModel(IClipboardService clipboard, IDialogService dialogs, IUiDispatcher ui, ILogger log)
     {
@@ -86,6 +85,7 @@ public sealed class ClipboardViewModel : ViewModelBase
         CloseOverlayCommand = new RelayCommand(CloseOverlay);
         ToggleInspectorCommand = new RelayCommand(() => InspectorVisible = !InspectorVisible);
         ClearInspectorLogCommand = new RelayCommand(ClearInspectorLog);
+        CancelPendingPasteCommand = new RelayCommand(CancelPendingPaste);
 
         _clipboard.Line += line => AddLog(line);
         _clipboard.PassportActivity += OnPassportActivity;
@@ -268,6 +268,7 @@ public sealed class ClipboardViewModel : ViewModelBase
     public RelayCommand CloseOverlayCommand { get; }
     public RelayCommand ToggleInspectorCommand { get; }
     public RelayCommand ClearInspectorLogCommand { get; }
+    public RelayCommand CancelPendingPasteCommand { get; }
 
     // ---------------------------------------------------------------- инспектор буфера (этап 1)
 
@@ -289,7 +290,7 @@ public sealed class ClipboardViewModel : ViewModelBase
     public ObservableCollection<string> InspectorLog { get; } = new();
 
     /// Этап 2: текущая (или последняя) передача по вставленному JSON-паспорту.
-    /// Текст виден и в инспекторе, и в нижней строке состояния окна сеанса.
+    /// Текст виден в инспекторе буфера и его журнале.
     public string Stage2Text
     {
         get => _stage2Text;
@@ -304,13 +305,20 @@ public sealed class ClipboardViewModel : ViewModelBase
     public bool Stage2StatusVisible => _stage2Text.Length > 0;
     public bool Stage2BarVisible => _stage2Busy;
 
-    /// Нижняя плашка окна подключения: появляется с каждым событием этапа 2 и
-    /// автоматически исчезает после итога. Не зависит от Stage2StatusVisible,
-    /// чтобы итог оставался доступен в инспекторе буфера.
-    public bool Stage2NoticeVisible
+    /// Короткое «Скопировано» в шапке окна сеанса (справа от кнопки команд).
+    /// Взводится только после успешного обмена через буфер и только при
+    /// подключённой службе; автоматически гаснет через CopiedNoticeSeconds.
+    public bool CopiedVisible
     {
-        get => _stage2NoticeVisible;
-        private set => Set(ref _stage2NoticeVisible, value);
+        get => _copiedVisible;
+        private set => Set(ref _copiedVisible, value);
+    }
+
+    /// Ожидание вставки JSON-паспорта ещё активно — в инспекторе его можно отменить.
+    public bool PendingPasteActive
+    {
+        get => _pendingPasteActive;
+        private set => Set(ref _pendingPasteActive, value);
     }
 
     private void OnPassportActivity(PassportActivity activity)
@@ -328,97 +336,123 @@ public sealed class ClipboardViewModel : ViewModelBase
                 Stage2Text = activity.Text;
                 Stage2Percent = Math.Clamp(activity.Percent, 0, 100);
                 Stage2Busy = activity.Busy;
-                UpdateStage2Notice(activity.Kind);
-                // Только входящие файлы/папки с сервера (External=true). Исходящая
-                // отправка C→S и текстовые/графические паспорта внешнюю плашку не будят.
-                if (activity.External) UpdateReceiveToast(activity);
+                if (activity.Kind == "stage2-wait") BeginWaitWatch(activity.PassportId);
+                else EndWaitWatch();
+                // Успешный итог обмена буфером — короткое «Скопировано» в шапке.
+                // Ошибки и ход передачи остаются в Stage2Text, инспекторе и журнале.
+                if (activity.Kind is "stage2-sent" or "stage2-done") ShowCopied();
+                else ClearCopied();
+            }
+            else
+            {
+                // Исходящее копирование опубликовало паспорт — успех; любое другое
+                // событие буфера (ошибка, приём, вставка) снимает прежний отклик.
+                if (activity.Kind == "sent") ShowCopied();
+                else ClearCopied();
             }
             Raise(nameof(InspectorServerId));
             Raise(nameof(InspectorServiceId));
         });
     }
 
-    /// Новое событие всегда показывает нижнюю плашку и отменяет прежний таймер.
-    /// Таймер запускается только на итоговых kind; wait/target/progress не прячем.
-    private void UpdateStage2Notice(string kind)
+    /// Показать короткое «Скопировано». Вне подключения (нет адреса службы)
+    /// отклик не взводится: до сеанса и после него его нет.
+    private void ShowCopied()
     {
-        _stage2NoticeGeneration++;
-        Stage2NoticeVisible = true;
-
-        int seconds = kind switch
-        {
-            "stage2-sent" or "stage2-done" => Stage2DoneNoticeSeconds,
-            "stage2-error" => Stage2ErrorNoticeSeconds,
-            _ => 0
-        };
-        if (seconds > 0)
-            _ = HideStage2NoticeAsync(_stage2NoticeGeneration, TimeSpan.FromSeconds(seconds));
+        if (_clipboard.Endpoint is null) return;
+        _copiedGeneration++;
+        CopiedVisible = true;
+        _ = HideCopiedAsync(_copiedGeneration);
     }
 
-    private async Task HideStage2NoticeAsync(int generation, TimeSpan delay)
+    private async Task HideCopiedAsync(int generation)
     {
-        await Task.Delay(delay).ConfigureAwait(false);
+        await Task.Delay(TimeSpan.FromSeconds(CopiedNoticeSeconds)).ConfigureAwait(false);
         _ui.Post(() =>
         {
-            // Если за это время пришло новое событие, старый таймер уже не актуален.
-            if (generation != _stage2NoticeGeneration) return;
-            Stage2NoticeVisible = false;
+            // Новое копирование, ошибка или смена языка уже сменили поколение.
+            if (generation != _copiedGeneration) return;
+            CopiedVisible = false;
         });
     }
 
-    private void UpdateReceiveToast(PassportActivity activity)
+    /// Снять «Скопировано» сразу; старый таймер сам увидит смену поколения.
+    private void ClearCopied()
     {
-        try
-        {
-            if (_receiveToast is null)
-            {
-                _receiveToast = new Stage2ReceiveToast();
-                _receiveToast.Dismissed += OnReceiveToastDismissed;
-            }
-            _waitingPassportId = activity.Kind == "stage2-wait" ? activity.PassportId : "";
-            _receiveToast.Update(activity.Kind, activity.Text, activity.Percent, activity.Busy);
-        }
-        catch (Exception ex)
-        {
-            _log.Error("всплывающее окно приёма файлов: ", ex);
-        }
+        _copiedGeneration++;
+        CopiedVisible = false;
     }
 
-    /// Крестик плашки или её 20-секундный таймаут: закрываем ожидание и забываем
-    /// отслеживаемый JSON, чтобы поздняя вставка уже не запускала передачу.
-    /// Вызывается синхронно на UI-потоке; сервис под своим lock решает, кто победил.
-    /// true — ожидание отменено, окно можно убирать; false — вставка уже принята
-    /// сервисом, окно остаётся до первого события прогресса этой передачи.
-    private bool OnReceiveToastDismissed(string reason)
+    // ---------------------------------------------------------------- ожидание вставки
+
+    /// stage2-wait: ждём вставки JSON-паспорта не дольше PendingPasteWaitSeconds.
+    /// Раньше этим занималось отдельное нижнее окно; теперь только инспектор.
+    private void BeginWaitWatch(string passportId)
     {
-        if (reason is not ("user" or "timeout")) return true;
-        string? expected = string.IsNullOrWhiteSpace(_waitingPassportId) ? null : _waitingPassportId;
+        _waitGeneration++;
+        _waitingPassportId = passportId;
+        PendingPasteActive = true;
+        _ = ExpireWaitAsync(_waitGeneration, passportId);
+    }
+
+    /// Пришло следующее событие stage2 — ожидание уже не актуально (вставка принята).
+    private void EndWaitWatch()
+    {
+        _waitGeneration++;
+        _waitingPassportId = "";
+        PendingPasteActive = false;
+    }
+
+    private async Task ExpireWaitAsync(int generation, string passportId)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(ClipboardService.PendingPasteWaitSeconds)).ConfigureAwait(false);
+        _ui.Post(() =>
+        {
+            if (generation != _waitGeneration || !PendingPasteActive) return;
+            CancelPendingPasteCore("timeout", passportId);
+        });
+    }
+
+    /// Кнопка инспектора «Отменить ожидание» — прежний крестик нижнего окна.
+    private void CancelPendingPaste()
+    {
+        if (!PendingPasteActive) return;
+        CancelPendingPasteCore("user", _waitingPassportId);
+    }
+
+    /// Закрываем ожидание и забываем отслеживаемый JSON, чтобы поздняя вставка
+    /// уже не запускала передачу.
+    /// Вызывается синхронно на UI-потоке; сервис под своим lock решает, кто победил.
+    /// true — ожидание снято и текст инспектора обновлён; false — вставка уже
+    /// принята сервисом, поэтому ждём фактические события этой передачи.
+    private bool CancelPendingPasteCore(string reason, string? passportId)
+    {
+        string? expected = string.IsNullOrWhiteSpace(passportId) ? null : passportId;
         PasteCancelOutcome outcome = PasteCancelOutcome.None;
         try { outcome = _clipboard.CancelPendingPaste(reason, expected); }
         catch (Exception ex) { _log.Error("отмена ожидания вставки: ", ex); }
         if (outcome == PasteCancelOutcome.AlreadyAccepted)
         {
             // Гонку выиграла вставка: не показываем ложное «закрыто» и не сбрасываем
-            // прогресс уже начатой передачи. Ждём stage2-progress этой же плашки.
-            _lastToastDismissReason = "accepted";
-            _lastToastCancelHadPending = false;
-            _waitingPassportId = "";
+            // прогресс уже начатой передачи. Ждём stage2-progress этой передачи.
+            _lastWaitCancelReason = "accepted";
+            _lastWaitCancelHadPending = false;
+            EndWaitWatch();
             return false;
         }
-        _lastToastDismissReason = reason;
-        _lastToastCancelHadPending = outcome == PasteCancelOutcome.Cancelled;
+        _lastWaitCancelReason = reason;
+        _lastWaitCancelHadPending = outcome == PasteCancelOutcome.Cancelled;
+        EndWaitWatch();
         Stage2Busy = false;
         Stage2Percent = 0;
         Stage2Text = reason == "timeout"
             ? _loc.Format("stage2.wait_timeout_fmt", ClipboardService.PendingPasteWaitSeconds)
             : _loc["stage2.wait_closed"];
-        Stage2NoticeVisible = false;
-        _waitingPassportId = "";
         return true;
     }
 
-    /// Тестовый предпросмотр через локальный API с тем же токеном; окно и таймеры настоящие.
-    public void TestReceiveToast(string kind, string text, int percent, bool busy, string passportId = "")
+    /// Тестовый предпросмотр через локальный API с тем же токеном; индикатор и таймеры настоящие.
+    public void TestStage2Activity(string kind, string text, int percent, bool busy, string passportId = "")
     {
         OnPassportActivity(new PassportActivity(
             DateTime.Now, kind, text, passportId, "", busy, 0, 0, percent, true));
@@ -430,6 +464,12 @@ public sealed class ClipboardViewModel : ViewModelBase
         {
             Raise(nameof(InspectorServerId));
             Raise(nameof(InspectorServiceId));
+            if (_clipboard.Endpoint is null)
+            {
+                // Сеанс закончился — короткий отклик и ожидание не переживают подключение.
+                ClearCopied();
+                EndWaitWatch();
+            }
         });
     }
 
@@ -457,13 +497,13 @@ public sealed class ClipboardViewModel : ViewModelBase
                "\",\"stage2_percent\":" + Stage2Percent.ToString("0", System.Globalization.CultureInfo.InvariantCulture) +
                ",\"stage2_busy\":" + (Stage2Busy ? "true" : "false") +
                ",\"stage2_visible\":" + (Stage2StatusVisible ? "true" : "false") +
-               ",\"stage2_notice_visible\":" + (Stage2NoticeVisible ? "true" : "false") +
                ",\"stage2_bar_visible\":" + (Stage2BarVisible ? "true" : "false") +
-               ",\"toast_dismiss_reason\":\"" + JsonEscape(_lastToastDismissReason) + "\"" +
-               ",\"toast_cancel_had_pending\":" + (_lastToastCancelHadPending ? "true" : "false") +
+               ",\"copied_visible\":" + (CopiedVisible ? "true" : "false") +
+               ",\"copied_text\":\"" + JsonEscape(_loc["session.copied"]) + "\"" +
                ",\"pending_paste\":" + (_clipboard.HasPendingPaste ? "true" : "false") +
-               "," + (_receiveToast?.StateJson() ??
-                      "\"toast_visible\":false,\"toast_topmost\":false,\"toast_busy\":false,\"toast_bar_visible\":false,\"toast_hiding\":false,\"toast_percent\":0,\"toast_text\":\"\",\"toast_x\":0,\"toast_y\":0,\"toast_width\":0,\"toast_height\":0,\"toast_handle\":0,\"toast_screen_workarea\":{\"x\":0,\"y\":0,\"width\":0,\"height\":0}") + "}";
+               ",\"pending_paste_active\":" + (PendingPasteActive ? "true" : "false") +
+               ",\"wait_cancel_reason\":\"" + JsonEscape(_lastWaitCancelReason) + "\"" +
+               ",\"wait_cancel_had_pending\":" + (_lastWaitCancelHadPending ? "true" : "false") + "}";
     }
 
     private static string JsonEscape(string? text) => (text ?? "")

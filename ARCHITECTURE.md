@@ -136,6 +136,12 @@ HTTP-клиенты берутся из `IHttpClientFactory` (`ping`, `ip`, `loc
 полоса 24 px (`Ui/InstanceInfoBar.cs`) встроена под шапкой главного окна, в `StandardWindow`
 (все дочерние формы) и в окно сеанса; текст моноширинный, кнопка копирования 24×24 с
 контурным значком (`stroke 1.75`). В сеансе строка содержит ID клиента и подключённого сервера.
+Видимость полосы — только `TileSettings.ShowInstanceIds` (чекбокс «Показывать номера клиента
+и сервера» в «Настройке клиента», `config.json → tiles.show_instance_ids`, по умолчанию `true`);
+`TileSettings.Mask` (кнопка-глазик) полосу больше не скрывает. `TileSettings.Changed` сразу
+перерисовывает полосу во всех окнах: `MainWindow.ApplyHeaderState` и `StandardWindow.RefreshHeader`.
+Диагностика `/api/instance-ids` (`?on=0|1` — тот же путь чекбокса) отдаёт `show_instance_ids`,
+`mask`, `main_bar_visible` и `bars` — по каждому открытому окну `Тип=1|0`.
 Строки `instance.*`, `inspector.*`, `session.tool.inspector` есть в `lang/{ru,en,zh}.json`.
 
 ## Этап 2 — реальные байты после вставки JSON (`/api/stage2/*`)
@@ -177,30 +183,24 @@ HTTP-клиенты берутся из `IHttpClientFactory` (`ping`, `ip`, `loc
   `PassportActive`; в целевые папки он для text/image не копируется.
 - **Отображение.** `PassportActivity` получил `Busy/Done/Total/Percent`;
   `ClipboardViewModel.Stage2Text/Stage2Percent/Stage2Busy/Stage2BarVisible` обновляются
-  событиями `stage2-*`. Текст виден в инспекторе и нижней строке состояния окна сеанса.
-  На `stage2-wait`/`stage2-done`/`stage2-sent`/`stage2-error` `Busy=false` — полоса
-  прогресса скрыта. Нижняя плашка (`Stage2StatusBar`) привязана к `Stage2NoticeVisible`:
-  после `stage2-sent`/`stage2-done` она скрывается через 7 с, после `stage2-error` — через
-  10 с; `wait`/`target`/`progress` таймера не запускают, новое событие отменяет старый
-  таймер. `Stage2Text`/`Stage2StatusVisible` остаются для итогового текста инспектора и
-  журнала. Состояние доступно в `/api/inspector/state` полями `stage2_text`,
-  `stage2_percent`, `stage2_busy`, `stage2_visible`, `stage2_notice_visible`,
-  `stage2_bar_visible`.
-- **Внешняя плашка S→C (`Stage2ReceiveToast.cs`, клиент 0.1.413+).** `PassportActivity`
-  дополнительно имеет `External=true` только у событий входящего файлового/папочного
-  паспорта с сервера (`stage2-wait`, `stage2-target`, приёмный `stage2-progress`,
-  `stage2-done/error`). `ClipboardViewModel.UpdateReceiveToast` на UI-потоке обновляет
-  отдельное безрамочное окно `Topmost`, `ShowInTaskbar=false`, `ShowActivated=false`,
-  `WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW`: оно не зависит от `MainWindow`/`SessionWindow`
-  и остаётся на экране при обоих свёрнутых окнах или в трее. Цвета/бордер/радиус/шрифт
-  берутся из `ThemeManager.Current` и обновляются по `ThemeManager.Changed`; плашка
-  шириной 900 DIP выезжает снизу справа рабочей области. `stage2-wait` и активный
-  `stage2-progress` держат окно без таймера; `stage2-done` уезжает через 7 с,
-  `stage2-error` — через 10 с. Исходящая отправка (`stage2-sent`, отправные progress)
-  и автоматическое восстановление текста/картинки имеют `External=false` и плашку не
-  показывают. `/api/inspector/state` дополнен `toast_visible`, `toast_topmost`,
-  `toast_busy`, `toast_bar_visible`, `toast_percent`, `toast_text`, `toast_x/y`,
-  `toast_width/height`, `toast_handle`, `toast_hiding`, `toast_screen_workarea`.
+  событиями `stage2-*`. Текст и прогресс видны в инспекторе буфера; нижняя плашка
+  `Stage2StatusBar` и отдельное окно `Stage2ReceiveToast` удалены. На
+  `stage2-wait`/`stage2-done`/`stage2-sent`/`stage2-error` `Busy=false` — полоса
+  прогресса скрыта. `Stage2Text`/`Stage2StatusVisible` остаются для итогового текста
+  инспектора и журнала. Состояние доступно в `/api/inspector/state` полями `stage2_text`,
+  `stage2_percent`, `stage2_busy`, `stage2_visible`, `stage2_bar_visible`.
+- **Короткое «Скопировано».** Успешный итог обмена (`sent`, `stage2-sent`, `stage2-done`)
+  при подключённой службе (`Endpoint != null`) взводит `ClipboardViewModel.CopiedVisible`
+  на 3 секунды (`CopiedNoticeSeconds`); таймер привязан к поколению `_copiedGeneration`,
+  поэтому новое событие/ошибка/отключение отменяют прежний отсчёт. Любое не-успешное
+  событие снимает отклик. `SessionWindow` показывает локализованный текст `session.copied`
+  в `Canvas` сразу справа от кнопки команд (ширина слота — как у кнопки, ряд не сдвигается);
+  текст не перехватывает мышь, обновляется при смене языка и вне сеанса не виден.
+  `stage2-wait` взводит 20-секундный таймер `PendingPasteActive` и кнопку инспектора
+  «Отменить ожидание» (`CancelPendingPasteCommand`); по таймауту или отмене
+  `CancelPendingPaste` обновляет `Stage2Text`, поздняя вставка передачу не запускает.
+  `/api/inspector/state` дополнен `copied_visible`, `copied_text`, `pending_paste_active`,
+  `wait_cancel_reason`, `wait_cancel_had_pending`.
 
 ## Явный потоковый перенос файлов из Проводника (sia.clipboard/3)
 

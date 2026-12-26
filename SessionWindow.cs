@@ -81,6 +81,10 @@ public sealed class SessionWindow : StandardWindow
     private Border? _headerBar;
     private readonly Control _sessionBar;
     private Button? _modeButton;
+    // Короткий отклик «Скопировано» сразу справа от кнопки команд.
+    // Слот фиксированной ширины зарезервирован всегда, поэтому показ текста
+    // не сдвигает ряд инструментов и не обрезается родительской раскладкой.
+    private TextBlock? _copiedStatus;
 
     // Кадр сессии: нужен кнопке «Растянуть» — она меняет только посадку кадра в окно.
     private SessionView? _view;
@@ -109,6 +113,7 @@ public sealed class SessionWindow : StandardWindow
         _ip = Program.Services!.GetService(typeof(IIpService)) as IIpService;
         _clipboard = Program.Services!.GetRequiredService<ClipboardViewModel>();
         _clipService = Program.Services!.GetRequiredService<IClipboardService>();
+        _clipboard.PropertyChanged += OnClipboardPropertyChanged;
 
         // Окно остаётся обычным большим окном Стандарта №2; сеанс открывается развёрнутым.
         SetFormSize(1440, 900, 1180, 640);
@@ -195,6 +200,7 @@ public sealed class SessionWindow : StandardWindow
             SiaSettingsKit.SettingsKit.Changed -= OnSettingsChanged;
             Localizer.Instance.PropertyChanged -= OnLocalizerChanged;
             _clipService.PassportStateChanged -= OnPassportStateChanged;
+            _clipboard.PropertyChanged -= OnClipboardPropertyChanged;
             _vm.Dispose();
             _streamSettings?.Close();
         };
@@ -272,10 +278,31 @@ public sealed class SessionWindow : StandardWindow
             "session.tool.gear",
             () => ApplicationSettingsWindow.ShowSingleton(this)));
 
-        actions.Children.Add(Tool(
+        var commands = Tool(
             Icons.Commands,
             "session.tool.commands",
-            () => _vm.ShowCommandsCommand.Execute(null)));
+            () => _vm.ShowCommandsCommand.Execute(null));
+
+        _copiedStatus = new TextBlock
+        {
+            Text = Localizer.Instance["session.copied"],
+            FontSize = 14,
+            FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+            IsVisible = false
+        };
+        _copiedStatus.Themed(TextBlock.ForegroundProperty, "FlHeaderTextBrush");
+        var copiedSlot = new Border
+        {
+            Width = 100,
+            Height = 36,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+            Child = _copiedStatus
+        };
+        actions.Children.Add(commands);
+        actions.Children.Add(copiedSlot);
 
         actions.Margin = new Thickness(0);
         return actions;
@@ -408,8 +435,25 @@ public sealed class SessionWindow : StandardWindow
 
         UpdateStretchTip();
         UpdateModeButton();
+        if (_copiedStatus is not null) _copiedStatus.Text = loc["session.copied"];
+        UpdateCopiedStatus();
         RefreshIdentity();
         RebuildMonitorButtons();
+    }
+
+    /// Короткое «Скопировано» приходит из модели буфера на UI-потоке.
+    private void OnClipboardPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(ClipboardViewModel.CopiedVisible)) return;
+        if (Dispatcher.UIThread.CheckAccess()) UpdateCopiedStatus();
+        else Dispatcher.UIThread.Post(UpdateCopiedStatus);
+    }
+
+    /// Отклик живёт только в подключённом сеансе и ровно столько, сколько его держит таймер модели.
+    private void UpdateCopiedStatus()
+    {
+        if (_copiedStatus is null) return;
+        _copiedStatus.IsVisible = _clipboard.CopiedVisible && _clipService.Endpoint is not null;
     }
 
     private void UpdateStretchTip()
