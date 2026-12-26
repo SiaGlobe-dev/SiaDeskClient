@@ -177,7 +177,7 @@
       <Setter Property="BorderBrush" Value="{DynamicResource FlAccentHoverBrush}"/>
       <Setter Property="TextBlock.Foreground" Value="{DynamicResource FlLogoFgBrush}"/>
     </Style>
-    <!-- Только просмотр без права управления: кнопка не нажимается, но глаз остаётся акцентным и читаемым. -->
+    <!-- Только просмотр без права управления: кнопка не нажимается, но перечёркнутый ICON-004-1 остаётся акцентным и читаемым. -->
     <Style Selector="Button.modeButton.viewOnly:disabled">
       <Setter Property="Opacity" Value="1"/>
     </Style>

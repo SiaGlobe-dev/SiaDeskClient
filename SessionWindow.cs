@@ -30,10 +30,8 @@ public sealed class SessionWindow : StandardWindow
     private const double StandardHeaderHeight = 56;
 
     // Контурные значки Стандарта №1: поле 24×24, stroke-width 1.75, fill="none".
-    // Глаз и мышь — вписанные в 24×24 с центром (12,12): поле 24, отступы симметричны.
-    private const string EyeGlyph =
-        "M0 12C2.4 6.72 6.96 3 12 3C17.04 3 21.6 6.72 24 12C21.6 17.28 17.04 21 12 21" +
-        "C6.96 21 2.4 17.28 0 12Z M15.6 12A3.6 3.6 0 1 1 8.4 12A3.6 3.6 0 1 1 15.6 12Z";
+    // Режим «Только просмотр» использует канонический перечёркнутый ICON-004-1
+    // из Ui/StandardPrivacyIcons.cs (тот же контур, что и в карточках без управления).
     private const string MouseGlyph =
         "M12 0a8.4 8.4 0 0 0-8.4 8.4v7.2a8.4 8.4 0 0 0 16.8 0V8.4A8.4 8.4 0 0 0 12 0z M12 4.8v4.8";
     private const string FolderGlyph =
@@ -271,7 +269,8 @@ public sealed class SessionWindow : StandardWindow
     }
 
     /// Кнопка режима: единый акцентный элемент в ряду инструментов.
-    /// Иконка — контурный глаз для просмотра или мышь для управления; подсказка локализована.
+    /// Иконка — перечёркнутый глаз ICON-004-1 для только просмотра или мышь для управления;
+    /// подсказка локализована.
     private Button ModeButton()
     {
         var button = new Button
@@ -290,7 +289,7 @@ public sealed class SessionWindow : StandardWindow
     {
         if (_modeButton is null) return;
 
-        // Цвет — только у ограничения (глаз). Штатное управление (мышь) — нейтральная
+        // Цвет — только у ограничения (перечёркнутый глаз). Штатное управление (мышь) — нейтральная
         // контурная кнопка, как соседние: TextBrush в светлых темах и в VECTRA-9.
         var viewOnly = !_vm.ControlOn;
         if (viewOnly)
@@ -303,7 +302,7 @@ public sealed class SessionWindow : StandardWindow
         }
 
         _modeButton.Content = Glyph(
-            viewOnly ? EyeGlyph : MouseGlyph,
+            viewOnly ? StandardPrivacyIcons.PathData(true) : MouseGlyph,
             viewOnly ? "FlLogoFgBrush" : "FlTextBrush",
             Stretch.None);
         _modeButton.Cursor = new Cursor(_vm.CanControl ? StandardCursorType.Hand : StandardCursorType.Arrow);
@@ -606,7 +605,15 @@ public sealed class SessionWindow : StandardWindow
     public string ModeStatusJson()
     {
         var title = System.Text.Json.JsonSerializer.Serialize(_vm.ControlTitle);
-        var icon = System.Text.Json.JsonSerializer.Serialize(_vm.ControlOn ? "mouse" : "eye");
+        var viewOnly = !_vm.ControlOn;
+        var icon = System.Text.Json.JsonSerializer.Serialize(viewOnly ? StandardPrivacyIcons.HiddenCode : "mouse");
+        var iconGeometry = (_modeButton?.Content as Path)?.Data?.Bounds ?? default;
+        var expected = StandardPrivacyIcons.Geometry(true).Bounds;
+        bool geometryMatches = viewOnly && (_modeButton?.Content as Path)?.Data is not null
+            && Math.Abs(iconGeometry.X - expected.X) < 0.01
+            && Math.Abs(iconGeometry.Y - expected.Y) < 0.01
+            && Math.Abs(iconGeometry.Width - expected.Width) < 0.01
+            && Math.Abs(iconGeometry.Height - expected.Height) < 0.01;
         var tip = System.Text.Json.JsonSerializer.Serialize(
             _modeButton is null ? "" : ToolTip.GetTip(_modeButton)?.ToString() ?? "");
         var background = System.Text.Json.JsonSerializer.Serialize(
@@ -616,6 +623,9 @@ public sealed class SessionWindow : StandardWindow
         return "{\"ok\":true,\"can_control\":" + (_vm.CanControl ? "true" : "false") +
                ",\"control_on\":" + (_vm.ControlOn ? "true" : "false") +
                ",\"button_icon\":" + icon +
+               ",\"geometry_matches_icon004_1\":" + (geometryMatches ? "true" : "false") +
+               ",\"icon_stroke_thickness\":" + ((_modeButton?.Content as Path)?.StrokeThickness ?? 0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) +
+               ",\"icon_size\":" + ((_modeButton?.Content as Path)?.Width ?? 0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) +
                ",\"view_only_class\":" + (_modeButton?.Classes.Contains("viewOnly") == true ? "true" : "false") +
                ",\"background\":" + background +
                ",\"icon_stroke\":" + iconStroke +
