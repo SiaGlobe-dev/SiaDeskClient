@@ -64,28 +64,13 @@ public sealed class TileSettingsWindow : StandardWindow
         RefreshBook();
         _languageBindings.Add(RefreshBook);
 
-        // Видимость полосы instance ID — отдельный чекбокс, не кнопка-глазик приватности.
-        var showInstanceIds = Check("settings.tile_window.client.show_instance_ids", TileSettings.ShowInstanceIds);
-        showInstanceIds.Margin = new Thickness(0, 6, 0, 0);
-        showInstanceIds.IsCheckedChanged += (_, _) =>
-        {
-            var on = showInstanceIds.IsChecked == true;
-            if (TileSettings.ShowInstanceIds == on) return;
-            TileSettings.ShowInstanceIds = on;
-            TileSettings.Save();
-            TileSettings.Changed?.Invoke();
-        };
-        var showInstanceIdsNote = Text("settings.tile_window.client.show_instance_ids_note", 14, muted: true);
-
         var clientPage = Page(
             Card(
                 Text("settings.tile_window.book.heading", 16, bold: true),
                 Text("settings.tile_window.book.note", 14, muted: true),
                 bookBox,
                 bookHint,
-                bookState,
-                showInstanceIds,
-                showInstanceIdsNote),
+                bookState),
             Card(
                 Text("settings.tile_window.build.heading", 16, bold: true),
                 Text("settings.tile_window.build.note", 14, muted: true),
@@ -677,8 +662,10 @@ public static class TileSettings
     public static bool Mask { get; set; } = true;
 
     /// Показывать тонкую полосу с номерами клиента и сервера под шапкой окна.
-    /// Отдельная настройка: кнопка-глазик приватности (Mask) её не меняет.
-    /// По умолчанию вкл. — как прежде при выключенной маскировке.
+    /// Общая настройка всех окон: чекбокс живёт в «Настройках SiaDeskClient»
+    /// (ApplicationSettingsWindow), а не в настройках плитки. Кнопка-глазик
+    /// приватности (Mask) её не меняет. По умолчанию вкл.
+    /// Ключ tiles.show_instance_ids сохранён для совместимости с 0.1.437.
     public static bool ShowInstanceIds { get; set; } = true;
 
     public static int PingSeconds { get; set; } = 30;

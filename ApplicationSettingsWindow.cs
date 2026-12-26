@@ -159,6 +159,26 @@ public sealed class ApplicationSettingsWindow : StandardWindow
             };
             var zoomRow = new StackPanel { Orientation = Orientation.Horizontal, Children = { zoomSlider, zoomValue } };
 
+            // Общая настройка всех окон клиента: полоса с ID клиента и сервера.
+            // Живёт в общих настройках приложения, в карточке «Отображение»,
+            // а не в настройках плитки; поэтому видна сразу, без прокрутки.
+            var showInstanceIds = new CheckBox
+            {
+                Content = T("settings.show_instance_ids"),
+                IsChecked = TileSettings.ShowInstanceIds,
+                Margin = new Thickness(0, 16, 0, 4)
+            };
+            showInstanceIds.IsCheckedChanged += (_, _) =>
+            {
+                if (_building) return;
+                var on = showInstanceIds.IsChecked == true;
+                if (TileSettings.ShowInstanceIds == on) return;
+                TileSettings.ShowInstanceIds = on;
+                TileSettings.Save();
+                TileSettings.Changed?.Invoke();
+                Program.Log("шапка: полоса ID = " + (on ? "вкл" : "выкл"));
+            };
+
             var display = new StackPanel();
             display.Children.Add(Heading("settings.display"));
             display.Children.Add(Note("settings.display_hint"));
@@ -166,6 +186,8 @@ public sealed class ApplicationSettingsWindow : StandardWindow
             display.Children.Add(fontRow);
             display.Children.Add(new TextBlock { Text = T("settings.zoom"), FontWeight = FontWeight.Bold, Margin = new Thickness(0, 10, 0, 0) });
             display.Children.Add(zoomRow);
+            display.Children.Add(showInstanceIds);
+            display.Children.Add(Note("settings.show_instance_ids_note"));
             panel.Children.Add(Card(display));
 
             // Трей: значения старого ui.json, без изменения формата хранения.

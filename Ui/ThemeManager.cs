@@ -76,6 +76,7 @@ public static class ThemeManager
                         Green = Color("green", "#15803D"),
                         GreenSoft = Color("green_soft", "#E7F6EC"),
                         Warn = Color("warn", "#A16207"),
+                        Notice = Color("notice", "#C2410C"),
                         Alarm = Color("alarm", "#DC2626"),
                         AlarmSoft = Color("alarm_soft", "#FDE8E8"),
                         Header = Color("header", "#FFFFFF"),
@@ -163,6 +164,7 @@ public static class ThemeManager
             r["FlGreenBrush"] = Brush(t.Green);
             r["FlGreenSoftBrush"] = Brush(t.GreenSoft);
             r["FlWarnBrush"] = Brush(t.Warn);
+            r["FlNoticeBrush"] = Brush(t.Notice);
             r["FlAlarmBrush"] = Brush(t.Alarm);
             r["FlAlarmSoftBrush"] = Brush(t.AlarmSoft);
             r["FlHeaderBrush"] = Brush(t.Header);

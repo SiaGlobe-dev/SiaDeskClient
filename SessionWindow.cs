@@ -81,7 +81,7 @@ public sealed class SessionWindow : StandardWindow
     private Border? _headerBar;
     private readonly Control _sessionBar;
     private Button? _modeButton;
-    // Короткий отклик «Скопировано» сразу справа от кнопки команд.
+    // Короткий оранжевый жирный отклик «Скопировано» сразу справа от кнопки команд.
     // Слот фиксированной ширины зарезервирован всегда, поэтому показ текста
     // не сдвигает ряд инструментов и не обрезается родительской раскладкой.
     private TextBlock? _copiedStatus;
@@ -287,12 +287,12 @@ public sealed class SessionWindow : StandardWindow
         {
             Text = Localizer.Instance["session.copied"],
             FontSize = 14,
-            FontWeight = FontWeight.SemiBold,
+            FontWeight = FontWeight.Bold,
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false,
             IsVisible = false
         };
-        _copiedStatus.Themed(TextBlock.ForegroundProperty, "FlHeaderTextBrush");
+        _copiedStatus.Themed(TextBlock.ForegroundProperty, "FlNoticeBrush");
         var copiedSlot = new Border
         {
             Width = 100,

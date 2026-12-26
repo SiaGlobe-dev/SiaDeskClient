@@ -29,6 +29,8 @@ public sealed class ThemeSpec
     public string Green { get; init; } = "#15803D";
     public string GreenSoft { get; init; } = "#E7F6EC";
     public string Warn { get; init; } = "#A16207";
+    /// Оранжевый цвет коротких служебных откликов (например, «Скопировано»).
+    public string Notice { get; init; } = "#C2410C";
     public string Alarm { get; init; } = "#DC2626";
     public string AlarmSoft { get; init; } = "#FDE8E8";
     public string Header { get; init; } = "#FFFFFF";

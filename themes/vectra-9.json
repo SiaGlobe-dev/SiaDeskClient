@@ -10,7 +10,7 @@
     "line": "#1E2A3A", "line_strong": "#2A3B52", "border_block": "#435C7D",
     "text": "#D8E2F2", "muted": "#93A6BF", "accent": "#00E5FF", "accent_hover": "#38BDF8",
     "accent_soft": "#0F2E3D", "accent_text": "#00E5FF", "blue": "#38BDF8",
-    "green": "#2EE6A6", "green_soft": "#0E2C26", "warn": "#FFC857", "alarm": "#FF5A5F",
+    "green": "#2EE6A6", "green_soft": "#0E2C26", "warn": "#FFC857", "notice": "#FF9F43", "alarm": "#FF5A5F",
     "alarm_soft": "#32171B", "channel_local_bg": "#00E6A0", "channel_local_fg": "#003326",
     "channel_paid_bg": "#FF9F43", "channel_paid_fg": "#2B1200", "channel_idle_bg": "#223247",
     "channel_idle_fg": "#B8CAE0", "header": "#0A111C", "header_text": "#D8E2F2",

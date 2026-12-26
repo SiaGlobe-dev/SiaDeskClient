@@ -843,6 +843,8 @@ public static class ApiServer
                     y = Math.Round(pos?.Y ?? -1, 1),
                     w = Math.Round(block.Bounds.Width, 1),
                     h = Math.Round(block.Bounds.Height, 1),
+                    weight = block.FontWeight.ToString(),
+                    color = (block.Foreground as ISolidColorBrush)?.Color.ToString() ?? "",
                     natural = Math.Round(natural, 1),
                     fit = natural <= block.Bounds.Width + 0.75,
                     trimming = block.TextTrimming.ToString(),
