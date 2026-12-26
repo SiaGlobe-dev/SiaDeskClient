@@ -499,12 +499,15 @@ public static class ApiServer
                     case "/api/mask":
                     {
                         var masked = ctx.Request.QueryString["on"] != "0";
-                        var applied = Dispatcher.UIThread.Invoke(() =>
+                        body = Dispatcher.UIThread.Invoke(() =>
                         {
-                            if (_window is MainWindow main) main.SetMaskForTest(masked);
-                            return TileSettings.Mask;
+                            if (_window is MainWindow main)
+                            {
+                                main.SetMaskForTest(masked);
+                                return main.MaskVisualStateJson();
+                            }
+                            return "{\"ok\":false,\"error\":\"нет главного окна\"}";
                         });
-                        body = "{\"ok\":true,\"mask\":" + (applied ? "true" : "false") + "}";
                         break;
                     }
 
@@ -813,6 +816,16 @@ public static class ApiServer
                     .OfType<Avalonia.Controls.Shapes.Path>()
                     .FirstOrDefault(p => p.IsEffectivelyVisible);
                 if (shape?.Data is null) continue;
+                var plate = button.GetVisualDescendants().OfType<Border>()
+                    .FirstOrDefault(b => b.Classes.Contains("accessPlate") && b.IsEffectivelyVisible);
+                double plateX = 0, plateY = 0, plateW = 0, plateH = 0;
+                if (plate is not null && plate.TransformToVisual(button) is { } pm)
+                {
+                    plateX = pm.M31;
+                    plateY = pm.M32;
+                    plateW = plate.Bounds.Width;
+                    plateH = plate.Bounds.Height;
+                }
 
                 var geometry = shape.Data.Bounds;
                 var matrix = shape.TransformToVisual(button);
@@ -841,9 +854,21 @@ public static class ApiServer
                     device = device?.Name ?? "",
                     full_access = device?.IsFullAccess ?? false,
                     view_only_class = button.Classes.Contains("viewOnly"),
+                    access_icon = (device?.IsFullAccess ?? false) ? "mouse" : ((shape as Control)?.Tag?.ToString() ?? "unknown"),
                     button_w = Math.Round(button.Bounds.Width, 2),
                     button_h = Math.Round(button.Bounds.Height, 2),
-                    background = button.Background?.ToString() ?? "",
+                    background = (plate?.Background ?? button.Background)?.ToString() ?? "",
+                    button_background = button.Background?.ToString() ?? "",
+                    plate_visible = plate is not null,
+                    plate_w = Math.Round(plateW, 2),
+                    plate_h = Math.Round(plateH, 2),
+                    plate_x = Math.Round(plateX, 2),
+                    plate_y = Math.Round(plateY, 2),
+                    plate_gap_left = Math.Round(plateX, 2),
+                    plate_gap_top = Math.Round(plateY, 2),
+                    plate_gap_right = Math.Round(button.Bounds.Width - plateX - plateW, 2),
+                    plate_gap_bottom = Math.Round(button.Bounds.Height - plateY - plateH, 2),
+                    plate_square = plate is not null && Math.Abs(plateW - plateH) < 0.01,
                     stroke = shape.StrokeThickness,
                     fill_none = shape.Fill is null,
                     path_w = double.IsFinite(shape.Width) ? shape.Width : 0,

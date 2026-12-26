@@ -124,6 +124,7 @@ public sealed class DeviceItemViewModel : ViewModelBase
     public double ActionSize => _main.ActionSize;
     public double ActionRadius => _main.ActionRadius;
     public double ActionGlyph => _main.ActionGlyph;
+    public double ActionPlateSize => _main.ActionPlateSize;
     public bool ShowFolderName => _main.ShowFolderName;
     public bool ShowTilePort => _main.ShowTilePort;
     public bool ShowTileButtons => _main.ShowTileButtons;
@@ -132,6 +133,7 @@ public sealed class DeviceItemViewModel : ViewModelBase
     public Avalonia.CornerRadius CardCornerRadius => _main.CardCornerRadius;
     public Avalonia.CornerRadius PreviewCornerRadius => _main.PreviewCornerRadius;
     public Avalonia.CornerRadius ActionCornerRadius => _main.ActionCornerRadius;
+    public Avalonia.CornerRadius ActionPlateCornerRadius => _main.ActionPlateCornerRadius;
     public Avalonia.Thickness CardOuterMargin => _main.CardOuterMargin;
     public Avalonia.Thickness CardInnerPadding => _main.CardInnerPadding;
 
@@ -165,6 +167,7 @@ public sealed class DeviceItemViewModel : ViewModelBase
         Raise(nameof(ActionSize));
         Raise(nameof(ActionRadius));
         Raise(nameof(ActionGlyph));
+        Raise(nameof(ActionPlateSize));
         Raise(nameof(ShowFolderName));
         Raise(nameof(ShowFolderBand));
         Raise(nameof(HasFolder));
@@ -174,6 +177,7 @@ public sealed class DeviceItemViewModel : ViewModelBase
         Raise(nameof(CardCornerRadius));
         Raise(nameof(PreviewCornerRadius));
         Raise(nameof(ActionCornerRadius));
+        Raise(nameof(ActionPlateCornerRadius));
         Raise(nameof(CardOuterMargin));
         Raise(nameof(CardInnerPadding));
     }

@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -123,13 +124,14 @@ public partial class MainWindow : Window
         Program.Log("шапка: маска IP = " + (masked ? "вкл" : "выкл"));
     }
 
-    /// <summary>Стандарт №1: кнопка «Скрытие чувствительных данных» переключает маску IP.</summary>
+    /// <summary>SiaGlobe.UI.Standard: одна кнопка приватности с парой ICON-004-1 ↔ ICON-004-2.</summary>
     private void OnMaskClick(object? sender, RoutedEventArgs e) => SetMask(!TileSettings.Mask);
 
     private void UpdateMaskButton()
     {
         if (this.FindControl<Button>("MaskButton") is not { } button) return;
-        if (TileSettings.Mask)
+        bool hidden = TileSettings.Mask;
+        if (hidden)
         {
             if (!button.Classes.Contains("active")) button.Classes.Add("active");
         }
@@ -137,6 +139,21 @@ public partial class MainWindow : Window
         {
             button.Classes.Remove("active");
         }
+
+        // ICON-004-1 (перечёркнутый, акцентный) — чувствительные данные скрыты;
+        // ICON-004-2 (открытый, цвет текста) — данные показаны. Tooltip меняется парно.
+        if (this.FindControl<Avalonia.Controls.Shapes.Path>("MaskGlyph") is { } glyph)
+        {
+            glyph.Data = StandardPrivacyIcons.Geometry(hidden);
+            glyph.Stroke = ThemeBrush(hidden ? "FlAccentBrush" : "FlHeaderTextBrush");
+        }
+        ToolTip.SetTip(button, Loc[hidden ? "main.privacy_show_tip" : "main.privacy_hide_tip"]);
+    }
+
+    private static IBrush ThemeBrush(string key)
+    {
+        try { return Application.Current?.Resources[key] as IBrush ?? Brushes.Transparent; }
+        catch { return Brushes.Transparent; }
     }
 
     /// <summary>Публичная точка для локального API проверки: тот же путь, что у кнопки «Скрытие чувствительных данных».</summary>
@@ -144,6 +161,37 @@ public partial class MainWindow : Window
     {
         SetMask(masked);
         return TileSettings.Mask;
+    }
+
+    /// <summary>Живая диагностика кнопки приватности: код иконки, tooltip и фактическая геометрия.</summary>
+    public string MaskVisualStateJson()
+    {
+        bool hidden = TileSettings.Mask;
+        var button = this.FindControl<Button>("MaskButton");
+        var glyph = this.FindControl<Avalonia.Controls.Shapes.Path>("MaskGlyph");
+        var actualBounds = glyph?.Data?.Bounds ?? default;
+        var expectedBounds = StandardPrivacyIcons.Geometry(hidden).Bounds;
+        bool geometryMatches = glyph?.Data is not null
+            && Math.Abs(actualBounds.X - expectedBounds.X) < 0.01
+            && Math.Abs(actualBounds.Y - expectedBounds.Y) < 0.01
+            && Math.Abs(actualBounds.Width - expectedBounds.Width) < 0.01
+            && Math.Abs(actualBounds.Height - expectedBounds.Height) < 0.01;
+        return JsonSerializer.Serialize(new
+        {
+            ok = true,
+            mask = hidden,
+            icon_code = StandardPrivacyIcons.Code(hidden),
+            icon_key = StandardPrivacyIcons.Key(hidden),
+            tooltip = ToolTip.GetTip(button)?.ToString() ?? "",
+            geometry = actualBounds.ToString(),
+            expected_geometry = expectedBounds.ToString(),
+            geometry_matches = geometryMatches,
+            stroke = glyph?.Stroke?.ToString() ?? "",
+            stroke_thickness = glyph?.StrokeThickness ?? 0,
+            width = glyph?.Width ?? 0,
+            height = glyph?.Height ?? 0,
+            active = button?.Classes.Contains("active") ?? false
+        });
     }
 
     // ---------------------------------------------------------------- шапка
@@ -210,6 +258,7 @@ public partial class MainWindow : Window
     private void ApplyHeaderState()
     {
         _instanceBar?.Refresh();
+        UpdateMaskButton();
         SetActive("LangRuButton", Localizer.Instance.Language == "ru");
         SetActive("LangEnButton", Localizer.Instance.Language == "en");
         SetActive("LangZhButton", Localizer.Instance.Language == "zh");

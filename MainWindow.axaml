@@ -41,20 +41,6 @@
       <Setter Property="Background" Value="{DynamicResource FlAccentSoftBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource FlAccentBrush}"/>
     </Style>
-    <!-- Кнопка доступа на плитке/в списке: акцентная только для ограничения «Только просмотр»;
-         полный доступ остаётся обычной контурной кнопкой, как соседние. -->
-    <Style Selector="Button.accessMode.viewOnly">
-      <Setter Property="Background" Value="{DynamicResource FlAccentBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource FlAccentBrush}"/>
-    </Style>
-    <Style Selector="Button.accessMode.viewOnly:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource FlAccentHoverBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource FlAccentHoverBrush}"/>
-    </Style>
-    <Style Selector="Button.accessMode.viewOnly:pressed /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource FlAccentHoverBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource FlAccentHoverBrush}"/>
-    </Style>
     <!-- Стандарт №1: «Скрытие чувствительных данных». Активное состояние — тематическая подложка. -->
     <Style Selector="Button.maskToggle.active /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource FlAccentSoftBrush}"/>
@@ -162,19 +148,29 @@
                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
                   </Canvas>
                 </Viewbox>
-                <!-- Глаз ограничения: тот же центр 24×24, акцентный фон и контрастный знак. -->
-                <Viewbox Width="{Binding ActionGlyph}" Height="{Binding ActionGlyph}"
-                         Stretch="Uniform" ClipToBounds="False"
-                         HorizontalAlignment="Center" VerticalAlignment="Center"
-                         IsVisible="{Binding IsFullAccess, Converter={StaticResource Not}}">
-                  <Canvas Width="24" Height="24" ClipToBounds="False">
-                    <Path Data="M0 12C2.4 6.72 6.96 3 12 3C17.04 3 21.6 6.72 24 12C21.6 17.28 17.04 21 12 21C6.96 21 2.4 17.28 0 12Z M15.6 12A3.6 3.6 0 1 1 8.4 12A3.6 3.6 0 1 1 15.6 12Z"
-                          Stroke="{DynamicResource FlLogoFgBrush}" StrokeThickness="1.75"
-                          StrokeLineCap="Round" StrokeJoin="Round"
-                          Width="24" Height="24" Stretch="None"
-                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Canvas>
-                </Viewbox>
+                <!-- Без управления (только просмотр): перечёркнутый глаз ICON-004-1
+                     на квадратной акцентной плашке. Мышь выше — управление включено.
+                     Плашка — внутренний Border, а не фон всей Button: она меньше кнопки,
+                     центрирована и не растягивается до границ строки/карточки. -->
+                <Border Classes="accessPlate"
+                        Width="{Binding ActionPlateSize}" Height="{Binding ActionPlateSize}"
+                        CornerRadius="{Binding ActionPlateCornerRadius}"
+                        Background="{DynamicResource FlAccentBrush}"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        IsVisible="{Binding IsFullAccess, Converter={StaticResource Not}}">
+                  <Viewbox Width="{Binding ActionGlyph}" Height="{Binding ActionGlyph}"
+                           Stretch="Uniform" ClipToBounds="False"
+                           HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Canvas Width="24" Height="24" ClipToBounds="False">
+                      <Path Data="M3 3l18 18 M10.6 5.2A10.8 10.8 0 0 1 12 5c4.4 0 8 3.3 10 7-0.9 1.6-2.2 3.2-3.8 4.4 M6.3 6.3C4.2 7.8 2.8 10 2 12c2 3.7 5.6 7 10 7 1.5 0 3-.4 4.3-1 M9.9 9.9a3 3 0 0 0 4.2 4.2"
+                            Tag="ICON-004-1"
+                            Stroke="{DynamicResource FlLogoFgBrush}" StrokeThickness="1.75"
+                            StrokeLineCap="Round" StrokeJoin="Round"
+                            Width="24" Height="24" Stretch="None"
+                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Canvas>
+                  </Viewbox>
+                </Border>
               </Panel>
             </Button>
             <Button Grid.Column="4" Classes="icon"
@@ -282,21 +278,12 @@
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,6,0"
                         HorizontalAlignment="Right" VerticalAlignment="Center">
               <Button x:Name="MaskButton" Classes="headerIcon maskToggle"
-                      Click="OnMaskClick" VerticalAlignment="Center" Margin="0,0,4,0"
-                      ToolTip.Tip="{Binding Loc[main.mask_tip], RelativeSource={RelativeSource AncestorType=Window}}">
+                      Click="OnMaskClick" VerticalAlignment="Center" Margin="0,0,4,0">
                 <Viewbox Width="24" Height="24">
-                  <Canvas Width="24" Height="24">
-                    <Path Data="M3 3l18 18" Stroke="{DynamicResource FlHeaderTextBrush}"
-                          StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/>
-                    <Path Data="M10.6 5.2A10.8 10.8 0 0 1 12 5c4.4 0 8 3.3 10 7-0.9 1.6-2.2 3.2-3.8 4.4"
-                          Stroke="{DynamicResource FlHeaderTextBrush}" StrokeThickness="1.75"
-                          StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/>
-                    <Path Data="M6.3 6.3C4.2 7.8 2.8 10 2 12c2 3.7 5.6 7 10 7 1.5 0 3-.4 4.3-1"
-                          Stroke="{DynamicResource FlHeaderTextBrush}" StrokeThickness="1.75"
-                          StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/>
-                    <Path Data="M9.9 9.9a3 3 0 0 0 4.2 4.2" Stroke="{DynamicResource FlHeaderTextBrush}"
-                          StrokeThickness="1.75" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/>
-                  </Canvas>
+                  <!-- Одна кнопка приватности, два парных состояния ICON-004-1 ↔ ICON-004-2. -->
+                  <Path x:Name="MaskGlyph" Width="24" Height="24" Stretch="Uniform"
+                        Stroke="{DynamicResource FlHeaderTextBrush}" StrokeThickness="1.75"
+                        StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"/>
                 </Viewbox>
               </Button>
 
@@ -546,18 +533,25 @@
                                             HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Canvas>
                                   </Viewbox>
-                                  <Viewbox Width="{Binding ActionGlyph}" Height="{Binding ActionGlyph}"
-                                           Stretch="Uniform" ClipToBounds="False"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                           IsVisible="{Binding IsFullAccess, Converter={StaticResource Not}}">
-                                    <Canvas Width="24" Height="24" ClipToBounds="False">
-                                      <Path Data="M0 12C2.4 6.72 6.96 3 12 3C17.04 3 21.6 6.72 24 12C21.6 17.28 17.04 21 12 21C6.96 21 2.4 17.28 0 12Z M15.6 12A3.6 3.6 0 1 1 8.4 12A3.6 3.6 0 1 1 15.6 12Z"
-                                            Stroke="{DynamicResource FlLogoFgBrush}" StrokeThickness="1.75"
-                                            StrokeLineCap="Round" StrokeJoin="Round"
-                                            Width="24" Height="24" Stretch="None"
-                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    </Canvas>
-                                  </Viewbox>
+                                  <Border Classes="accessPlate"
+                                          Width="{Binding ActionPlateSize}" Height="{Binding ActionPlateSize}"
+                                          CornerRadius="{Binding ActionPlateCornerRadius}"
+                                          Background="{DynamicResource FlAccentBrush}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          IsVisible="{Binding IsFullAccess, Converter={StaticResource Not}}">
+                                    <Viewbox Width="{Binding ActionGlyph}" Height="{Binding ActionGlyph}"
+                                             Stretch="Uniform" ClipToBounds="False"
+                                             HorizontalAlignment="Center" VerticalAlignment="Center">
+                                      <Canvas Width="24" Height="24" ClipToBounds="False">
+                                        <Path Data="M3 3l18 18 M10.6 5.2A10.8 10.8 0 0 1 12 5c4.4 0 8 3.3 10 7-0.9 1.6-2.2 3.2-3.8 4.4 M6.3 6.3C4.2 7.8 2.8 10 2 12c2 3.7 5.6 7 10 7 1.5 0 3-.4 4.3-1 M9.9 9.9a3 3 0 0 0 4.2 4.2"
+                                              Tag="ICON-004-1"
+                                              Stroke="{DynamicResource FlLogoFgBrush}" StrokeThickness="1.75"
+                                              StrokeLineCap="Round" StrokeJoin="Round"
+                                              Width="24" Height="24" Stretch="None"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                      </Canvas>
+                                    </Viewbox>
+                                  </Border>
                                 </Panel>
                               </Button>
                               <Button Grid.Column="6" Classes="icon"

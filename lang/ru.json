@@ -129,6 +129,8 @@
     "main.maximize": "Развернуть / восстановить",
     "main.hide_ip": "Скрыть IP",
     "main.mask_tip": "Маска вместо внешнего и локального IP",
+    "main.privacy_show_tip": "Показать чувствительные данные",
+    "main.privacy_hide_tip": "Скрыть чувствительные данные",
     "main.settings_tip": "Настройки программы",
     "main.folder_add": "Добавить папку",
     "main.folder_rename": "Переименовать папку",

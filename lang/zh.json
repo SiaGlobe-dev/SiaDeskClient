@@ -129,6 +129,8 @@
     "main.maximize": "最大化 / 还原",
     "main.hide_ip": "隐藏 IP",
     "main.mask_tip": "用掩码替代外部和本地 IP",
+    "main.privacy_show_tip": "显示敏感数据",
+    "main.privacy_hide_tip": "隐藏敏感数据",
     "main.settings_tip": "程序设置",
     "main.folder_add": "添加文件夹",
     "main.folder_rename": "重命名文件夹",

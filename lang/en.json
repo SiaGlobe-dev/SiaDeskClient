@@ -129,6 +129,8 @@
     "main.maximize": "Maximize / restore",
     "main.hide_ip": "Hide IP",
     "main.mask_tip": "Mask external and local IP addresses",
+    "main.privacy_show_tip": "Show sensitive data",
+    "main.privacy_hide_tip": "Hide sensitive data",
     "main.settings_tip": "Application settings",
     "main.folder_add": "Add folder",
     "main.folder_rename": "Rename folder",

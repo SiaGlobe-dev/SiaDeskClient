@@ -248,6 +248,10 @@ public sealed class MainViewModel : ViewModelBase
     public double ActionSize => Math.Round(36 * Scale);
     public double ActionRadius => Math.Round(ActionSize / 4);
     public double ActionGlyph => Math.Round(24 * Scale);
+    // Акцентная плашка режима «Только просмотр» — квадрат 30 DIP внутри кнопки 36 DIP:
+    // по 3 DIP воздуха со всех сторон, включая верхнюю границу строки карточки.
+    public double ActionPlateSize => Math.Round(30 * Scale);
+    public double ActionPlateRadius => Math.Round(ActionPlateSize / 4);
     public double CardPadding => Math.Round(12 * Scale);
 
     /// Отступ между плитками — настройка «Плитки», значение из «Оформления» не трогаем.
@@ -264,6 +268,7 @@ public sealed class MainViewModel : ViewModelBase
     public CornerRadius CardCornerRadius => new(CardRadius);
     public CornerRadius PreviewCornerRadius => new(PreviewRadius);
     public CornerRadius ActionCornerRadius => new(ActionRadius);
+    public CornerRadius ActionPlateCornerRadius => new(ActionPlateRadius);
     public Thickness CardOuterMargin => new(CardMargin);
     public Thickness CardInnerPadding => new(CardPadding);
 
@@ -695,6 +700,9 @@ public sealed class MainViewModel : ViewModelBase
         Raise(nameof(ActionSize));
         Raise(nameof(ActionRadius));
         Raise(nameof(ActionGlyph));
+        Raise(nameof(ActionPlateSize));
+        Raise(nameof(ActionPlateRadius));
+        Raise(nameof(ActionPlateCornerRadius));
         Raise(nameof(CardPadding));
         Raise(nameof(CardMargin));
         Raise(nameof(BandRadius));

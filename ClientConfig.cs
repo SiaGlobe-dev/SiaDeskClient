@@ -235,7 +235,8 @@ internal static class ClientConfig
         try
         {
             var tiles = ReadRoot()["tiles"] as JsonObject;
-            if (tiles is null) return (240, 7, true, true, 0, 0, 0, false);
+            // Нет блока tiles / ошибка чтения — безопасное состояние по стандарту: данные скрыты.
+            if (tiles is null) return (240, 7, true, true, 0, 0, 0, true);
 
             return (
                 Clamp(Number(tiles, "width", 240), 170, 360),
@@ -245,16 +246,16 @@ internal static class ClientConfig
                 Clamp(Number(tiles, "ip_blur", 0), 0, 12),
                 Clamp(Number(tiles, "port_blur", 0), 0, 12),
                 Clamp(Number(tiles, "header_ip_blur", 0), 0, 12),
-                Boolean(tiles, "mask", false));
+                Boolean(tiles, "mask", true));
         }
         catch
         {
-            return (240, 7, true, true, 0, 0, 0, false);
+            return (240, 7, true, true, 0, 0, 0, true);
         }
     }
 
     public static void SetTiles(int width, int spacing, bool showPort, bool showButtons,
-        int ipBlur = 0, int portBlur = 0, int headerIpBlur = 0, bool mask = false)
+        int ipBlur = 0, int portBlur = 0, int headerIpBlur = 0, bool mask = true)
     {
         try
         {

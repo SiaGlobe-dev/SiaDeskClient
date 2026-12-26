@@ -656,8 +656,9 @@ public static class TileSettings
     public static int HeaderIpBlur { get; set; }
 
     /// Как часто проверять связь с ПК (секунды).
-    /// Маска вместо размытия: вместо адресов показываются заглушки (для видеозаписи).
-    public static bool Mask { get; set; }
+    /// Маска вместо размытия: вместо адресов показываются заглушки.
+    /// SiaGlobe.UI.Standard, ICON-004-1: состояние по умолчанию — данные скрыты.
+    public static bool Mask { get; set; } = true;
 
     public static int PingSeconds { get; set; } = 30;
 
