@@ -593,6 +593,25 @@ public static class ApiServer
                         });
                         break;
 
+                    // Проверка контрастного канта панели сеанса и ручки сворачивания.
+                    case "/api/session-panel":
+                        body = Dispatcher.UIThread.Invoke(() =>
+                        {
+                            if (_sessions?.Current is not SessionWindow session)
+                                return "{\"ok\":false,\"error\":\"нет окна подключения\"}";
+                            switch (ctx.Request.QueryString["set"] ?? "")
+                            {
+                                case "collapsed":
+                                    session.SetPanelCollapsedForTest(true);
+                                    break;
+                                case "expanded":
+                                    session.SetPanelCollapsedForTest(false);
+                                    break;
+                            }
+                            return session.PanelContrastJson();
+                        });
+                        break;
+
                     // Какие тексты реально видны в шапке, их ширина и обрезка. Нужно для
                     // проверки всех тем/языков без ручного поиска троеточий на глаз.
                     case "/api/header":

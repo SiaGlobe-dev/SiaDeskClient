@@ -52,6 +52,9 @@ public sealed class SessionWindow : StandardWindow
         "l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z";
 
     private readonly Border _grip;
+    private Path? _panelTriangle;
+    private Border? _panelEdgeLight;
+    private Border? _panelEdgeDark;
     private readonly SessionViewModel _vm;
     private readonly ClipboardViewModel _clipboard;
     private readonly IClipboardService _clipService;
@@ -137,8 +140,11 @@ public sealed class SessionWindow : StandardWindow
 
         _headerBar = this.FindControl<Border>("HeaderBar");
         _sessionBar = BuildSessionBar();
+        // Нижняя граница развёрнутой панели сеанса: белая + чёрная линии по 1 px.
+        ApplySessionPanelContrastEdge();
 
         // Кнопка «свернуть панель» возвращается треугольником вверху окна.
+        _panelTriangle = TriangleHandle();
         _grip = new Border
         {
             Background = Brushes.Transparent,
@@ -148,9 +154,12 @@ public sealed class SessionWindow : StandardWindow
             VerticalAlignment = VerticalAlignment.Top,
             Cursor = new Cursor(StandardCursorType.Hand),
             IsVisible = false,
-            Child = Triangle()
+            Child = _panelTriangle
         };
         _tips.Add((_grip, "session.tool.show_panel"));
+        // В покое язычок полупрозрачный (50%); при наведении — полностью виден для клика.
+        _grip.PointerEntered += (_, _) => { if (_panelTriangle is not null) _panelTriangle.Opacity = 1.0; };
+        _grip.PointerExited += (_, _) => { if (_panelTriangle is not null) _panelTriangle.Opacity = 0.5; };
         _grip.PointerPressed += (_, e) =>
         {
             e.Handled = true;
@@ -667,6 +676,50 @@ public sealed class SessionWindow : StandardWindow
         }
     }
 
+    /// <summary>Двойной универсальный кант по всей нижней границе панели сеанса:
+    /// внутри белая линия 1 px, под ней чёрная 1 px. Работает на светлом и тёмном
+    /// фоне удалённого экрана. Полоса не участвует в hit-test и скрывается вместе
+    /// с HeaderBar при сворачивании панели.</summary>
+    private void ApplySessionPanelContrastEdge()
+    {
+        if (_headerBar is null) return;
+        _headerBar.BorderThickness = new Thickness(0);
+        var content = _headerBar.Child;
+        var host = new Grid();
+        if (content is not null)
+        {
+            _headerBar.Child = null;
+            host.Children.Add(content);
+        }
+
+        _panelEdgeLight = new Border
+        {
+            Height = 1,
+            Background = Brushes.White,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            IsHitTestVisible = false
+        };
+        _panelEdgeDark = new Border
+        {
+            Height = 1,
+            Background = Brushes.Black,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            IsHitTestVisible = false
+        };
+        var edge = new StackPanel
+        {
+            Orientation = Orientation.Vertical,
+            Height = 2,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            IsHitTestVisible = false
+        };
+        edge.Children.Add(_panelEdgeLight);
+        edge.Children.Add(_panelEdgeDark);
+        host.Children.Add(edge);
+        _headerBar.Child = host;
+    }
+
     /// Верхний слой и полный экран: панель задач остаётся под окном.
     /// Таймер только уступает/возвращает слой, окно не двигает.
     private void SetCover(bool on)
@@ -728,20 +781,45 @@ public sealed class SessionWindow : StandardWindow
         if (Topmost == yield) Topmost = !yield;
     }
 
-    /// Маленький равнобедренный треугольник «показать панель» из токенов темы.
-    private static Path Triangle()
+    /// Рукоятка «показать панель»: полупрозрачный язычок с чёрной рамкой и светлой
+    /// полупрозрачной заливкой. На светлом экране читается рамка, на тёмном — заливка.
+    private static Path TriangleHandle()
     {
         var triangle = new Path
         {
             Data = Geometry.Parse("M2,3 L20,3 L11,15 Z"),
-            StrokeThickness = 1.2,
+            Fill = new SolidColorBrush(Color.FromArgb(0xE6, 0xFF, 0xFF, 0xFF)),
+            Stroke = Brushes.Black,
+            StrokeThickness = 2.0,
             StrokeJoin = PenLineJoin.Round,
             Stretch = Stretch.None,
+            Opacity = 0.5,
+            IsHitTestVisible = false,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
-        triangle.Themed(Path.FillProperty, "FlMutedBrush");
-        triangle.Themed(Path.StrokeProperty, "FlTextBrush");
         return triangle;
     }
+
+    /// <summary>Диагностика контрастного канта и треугольника для локального API.</summary>
+    public string PanelContrastJson()
+    {
+        var ti = System.Globalization.CultureInfo.InvariantCulture;
+        var t = _panelTriangle;
+        return "{\"ok\":true" +
+               ",\"collapsed\":" + (_panelCollapsed ? "true" : "false") +
+               ",\"header_visible\":" + (_headerBar?.IsVisible == true ? "true" : "false") +
+               ",\"grip_visible\":" + (_grip.IsVisible ? "true" : "false") +
+               ",\"edge_light\":\"" + (_panelEdgeLight?.Background?.ToString() ?? "") + "\"" +
+               ",\"edge_dark\":\"" + (_panelEdgeDark?.Background?.ToString() ?? "") + "\"" +
+               ",\"edge_light_height\":" + (_panelEdgeLight?.Height ?? 0).ToString("0.##", ti) +
+               ",\"edge_dark_height\":" + (_panelEdgeDark?.Height ?? 0).ToString("0.##", ti) +
+               ",\"triangle_opacity\":" + (t?.Opacity ?? 0).ToString("0.##", ti) +
+               ",\"triangle_fill\":\"" + (t?.Fill?.ToString() ?? "") + "\"" +
+               ",\"triangle_stroke\":\"" + (t?.Stroke?.ToString() ?? "") + "\"" +
+               ",\"triangle_stroke_thickness\":" + (t?.StrokeThickness ?? 0).ToString("0.##", ti) +
+               "}";
+    }
+
+    public void SetPanelCollapsedForTest(bool collapsed) => SetPanelCollapsed(collapsed);
 }
