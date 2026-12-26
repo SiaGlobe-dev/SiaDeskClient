@@ -76,6 +76,26 @@
       <Setter Property="Background" Value="{DynamicResource FlPrimaryHoverBgBrush}"/>
       <Setter Property="TextBlock.Foreground" Value="#FFFFFF"/>
     </Style>
+    <!-- Проводник: компактное опасное закрытие. Красный фон — FlAlarmBrush темы,
+         ICON-008 белый, форма (включая строго 0 в VECTRA-9) — из FlButtonRadius. -->
+    <Style Selector="Button.explorerClose">
+      <Setter Property="Background" Value="{DynamicResource FlAlarmBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource FlAlarmBrush}"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+    </Style>
+    <Style Selector="Button.explorerClose:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource FlAlarmBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource FlAlarmBrush}"/>
+      <Setter Property="TextBlock.Foreground" Value="#FFFFFF"/>
+      <Setter Property="Opacity" Value="0.86"/>
+    </Style>
+    <Style Selector="Button.explorerClose:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource FlAlarmBrush}"/>
+      <Setter Property="TextBlock.Foreground" Value="#FFFFFF"/>
+      <Setter Property="Opacity" Value="0.72"/>
+    </Style>
     <Style Selector="Button.ghost">
       <Setter Property="Background" Value="{DynamicResource FlPanelAltBrush}"/>
       <Setter Property="Foreground" Value="{DynamicResource FlTextBrush}"/>

@@ -343,6 +343,15 @@ public static class ApiServer
                         body = "{\"ok\":true}";
                         break;
 
+                    // Живая диагностика шапки проводника: тексты, токены, ICON-008,
+                    // зазоры карточек, локализованный tooltip и действие маски путей.
+                    case "/api/explorer/header":
+                        body = Dispatcher.UIThread.Invoke(() =>
+                            _sessions?.Current is SessionWindow headerSession
+                                ? headerSession.FilesView?.HeaderStateJson() ?? "{\"ok\":false,\"error\":\"нет вида проводника\"}"
+                                : "{\"ok\":false,\"error\":\"нет окна подключения\"}");
+                        break;
+
                     case "/api/explorer/cancel":
                         Dispatcher.UIThread.Invoke(() => _clipboard?.CancelTransferCommand.Execute(null));
                         body = "{\"ok\":true}";

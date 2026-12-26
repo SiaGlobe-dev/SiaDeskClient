@@ -83,6 +83,18 @@ public static class Masking
         return scheme + Ip(host) + tail;
     }
 
+    /// <summary>
+    /// Локальный путь в интерфейсе. Приватный режим ICON-004-1 (hidden=true)
+    /// не показывает ни диск, ни пользователя, ни чувствительные сегменты:
+    /// остаётся единый маркер стандарта «•••». ICON-004-2 возвращает путь
+    /// как есть. Маска действует только на отображение, не на файловые операции.
+    /// </summary>
+    public static string Path(string? value, bool hidden, string placeholder = "•••")
+    {
+        if (!hidden) return value ?? "";
+        return string.IsNullOrWhiteSpace(value) ? "" : placeholder;
+    }
+
     /// Первые `keep` символов, остальное — три звёздочки; короткое значение скрывается целиком.
     private static string Keep(string value, int keep)
     {
