@@ -48,6 +48,10 @@ public sealed class StreamSettingsWindow : StandardWindow
     private readonly Dictionary<string, TextBlock> _texts = new();
     private Action<int>? _selectTab;
     private ScrollViewer? _squaresPage;
+    private NumericUpDown _gridCols = null!;
+    private NumericUpDown _gridRows = null!;
+    private NumericUpDown _gridTol = null!;
+    private Grid _squaresFieldsGrid = null!;
     private bool _closed;
     private bool _bulkUpdate;
 
@@ -132,6 +136,9 @@ public sealed class StreamSettingsWindow : StandardWindow
         var cols = Num(1, 64, squares.Cols);
         var rows = Num(1, 64, squares.Rows);
         var tol = Num(1, 64, squares.Tol);
+        _gridCols = cols;
+        _gridRows = rows;
+        _gridTol = tol;
         var map = new CheckBox
         {
             Content = Text("settings.stream_window.squares.map", 15),
@@ -204,9 +211,10 @@ public sealed class StreamSettingsWindow : StandardWindow
             Card(
                 Text("settings.stream_window.squares.heading", 16, bold: true),
                 Text("settings.stream_window.squares.note", 14, muted: true),
-                Field("settings.stream_window.squares.cols", cols),
-                Field("settings.stream_window.squares.rows", rows),
-                Field("settings.stream_window.squares.tolerance", tol),
+                _squaresFieldsGrid = ThreeColumnFields(
+                    ("settings.stream_window.squares.cols", cols),
+                    ("settings.stream_window.squares.rows", rows),
+                    ("settings.stream_window.squares.tolerance", tol)),
                 map,
                 Text("settings.stream_window.squares.note2", 14, muted: true)),
             Card(
@@ -365,6 +373,31 @@ public sealed class StreamSettingsWindow : StandardWindow
                 ["height"] = Math.Round(block.Bounds.Height, 2)
             };
         }
+        var fields = new JsonObject();
+        foreach (var (key, input) in new (string Key, NumericUpDown Input)[]
+                 {
+                     ("settings.stream_window.squares.cols", _gridCols),
+                     ("settings.stream_window.squares.rows", _gridRows),
+                     ("settings.stream_window.squares.tolerance", _gridTol)
+                 })
+        {
+            _texts.TryGetValue(key, out var label);
+            var pos = input.TranslatePoint(new Point(0, 0), _squaresFieldsGrid);
+            fields[key] = new JsonObject
+            {
+                ["label"] = label?.Text ?? "",
+                ["label_width"] = Math.Round(label?.Bounds.Width ?? 0, 2),
+                ["label_height"] = Math.Round(label?.Bounds.Height ?? 0, 2),
+                ["label_font_size"] = label?.FontSize ?? 0,
+                ["input_x"] = Math.Round(pos?.X ?? -1, 2),
+                ["input_y"] = Math.Round(pos?.Y ?? -1, 2),
+                ["input_width"] = Math.Round(input.Bounds.Width, 2),
+                ["input_height"] = Math.Round(input.Bounds.Height, 2),
+                ["horizontal_alignment"] = input.HorizontalAlignment.ToString(),
+                ["numeric_width_set"] = double.IsFinite(input.Width),
+                ["value"] = (double)(input.Value ?? 0)
+            };
+        }
         return new JsonObject
         {
             ["ok"] = true,
@@ -375,6 +408,9 @@ public sealed class StreamSettingsWindow : StandardWindow
             ["scroll_offset"] = Math.Round(_squaresPage?.Offset.Y ?? 0, 2),
             ["extent_height"] = Math.Round(_squaresPage?.Extent.Height ?? 0, 2),
             ["viewport_height"] = Math.Round(_squaresPage?.Viewport.Height ?? 0, 2),
+            ["fields_columns"] = 3,
+            ["fields_column_spacing"] = _squaresFieldsGrid.ColumnSpacing,
+            ["fields"] = fields,
             ["texts"] = texts
         }.ToJsonString();
     }
@@ -476,6 +512,24 @@ public sealed class StreamSettingsWindow : StandardWindow
     private Control Field(string labelKey, Control field)
         => Column(6, Text(labelKey, 15, bold: true), field);
 
+    /// <summary>Три поля настроек в один горизонтальный ряд: равные колонки *,*,
+    /// с зазором Fluent/SiaBlank 17 px; подпись сверху слева, контрол тянется на колонку.</summary>
+    private Grid ThreeColumnFields(params (string LabelKey, Control Field)[] fields)
+    {
+        var grid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,*,*"),
+            ColumnSpacing = 17
+        };
+        for (var i = 0; i < fields.Length; i++)
+        {
+            var column = Field(fields[i].LabelKey, fields[i].Field);
+            Grid.SetColumn(column, i);
+            grid.Children.Add(column);
+        }
+        return grid;
+    }
+
     private static Grid TwoColumnButtons(params Button[] buttons)
     {
         var grid = new Grid
@@ -556,9 +610,9 @@ public sealed class StreamSettingsWindow : StandardWindow
             Increment = 1,
             FormatString = "0",
             Value = value,
-            Width = 130,
+            MinWidth = 120,
             MinHeight = 36,
-            HorizontalAlignment = HorizontalAlignment.Left,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             FontSize = 15,
             Padding = new Thickness(10, 6),
             BorderThickness = new Thickness(1.5)
