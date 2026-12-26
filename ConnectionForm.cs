@@ -23,7 +23,6 @@ public sealed class ConnectionForm : StandardWindow
     // Настоящие значения: при включённой маске на экране заглушки, а в книгу пишем эти.
     private string _realHost = "";
     private string _realLogin = "";
-    private string _realName = "";
     private int _realPort = 48803;
 
     private readonly TextBox _name = new();
@@ -34,6 +33,8 @@ public sealed class ConnectionForm : StandardWindow
     private readonly TextBox _login = new();
     private readonly TextBox _password = new() { PasswordChar = '•' };
     private readonly TextBox _key = new();
+    private readonly Button _maskButton = new();
+    private readonly Avalonia.Controls.Shapes.Path _maskGlyph = new();
     private readonly Button _clearKey = new();
     private readonly Grid _keyInput = new();
     private readonly StackPanel _buttons = new();
@@ -71,6 +72,8 @@ public sealed class ConnectionForm : StandardWindow
     private bool _passwordSaved;
     private bool _keySaved;
     private bool _keyCleared;
+    /// Какое состояние маски сейчас реально показано в полях host/port/login.
+    private bool _fieldsMasked = true;
 
     /// Текущее состояние строки статуса храним как ключ и аргументы, чтобы перевести его заново.
     private string? _statusKey;
@@ -134,6 +137,27 @@ public sealed class ConnectionForm : StandardWindow
         Grid.SetColumn(_clearKey, 1);
         _keyInput.Children.Add(_clearKey);
         _key.TextChanged += (_, _) => OnDeviceKeyTextChanged();
+
+        // Тот же глазик стандарта, что в главном окне: одна кнопка с парными
+        // состояниями ICON-004-1 (данные скрыты) ↔ ICON-004-2 (показаны).
+        _maskGlyph.Width = 24;
+        _maskGlyph.Height = 24;
+        _maskGlyph.Stretch = Stretch.Uniform;
+        _maskGlyph.StrokeThickness = 1.75;
+        _maskGlyph.StrokeLineCap = PenLineCap.Round;
+        _maskGlyph.StrokeJoin = PenLineJoin.Round;
+        _maskGlyph.Fill = Brushes.Transparent;
+        _maskButton.Content = new Viewbox
+        {
+            Width = 24,
+            Height = 24,
+            Child = new Canvas { Width = 24, Height = 24, Children = { _maskGlyph } }
+        };
+        _maskButton.Classes.Add("headerIcon");
+        _maskButton.Classes.Add("maskToggle");
+        _maskButton.VerticalAlignment = VerticalAlignment.Center;
+        _maskButton.Click += (_, _) => ToggleMask();
+        SetHeaderRight(_maskButton);
 
         ConfigureHeader(_id.Length > 0 ? "connection.edit_title" : "connection.new_title");
         SetFormSize(940, 820, 720, 560);
@@ -252,10 +276,17 @@ public sealed class ConnectionForm : StandardWindow
         };
 
         Localizer.Instance.PropertyChanged += OnLocalizerChanged;
-        Closed += (_, _) => Localizer.Instance.PropertyChanged -= OnLocalizerChanged;
+        TileSettings.Changed += OnPrivacyChanged;
+        Closed += (_, _) =>
+        {
+            Localizer.Instance.PropertyChanged -= OnLocalizerChanged;
+            TileSettings.Changed -= OnPrivacyChanged;
+        };
 
         FillFolders(_startFolderId);
         if (_id.Length > 0) LoadExisting();
+        _fieldsMasked = TileSettings.Mask;
+        OnPrivacyChanged();
     }
 
     /// Строка формы как в SiaBlank: подпись слева, поле справа.
@@ -397,6 +428,20 @@ public sealed class ConnectionForm : StandardWindow
                 ["cleared"] = _keyCleared,
                 ["width"] = Math.Round(_clearKey.Bounds.Width, 2),
                 ["height"] = Math.Round(_clearKey.Bounds.Height, 2)
+            },
+            ["privacy"] = new JsonObject
+            {
+                ["masked"] = TileSettings.Mask,
+                ["button_visible"] = _maskButton.IsEffectivelyVisible,
+                ["button_width"] = Math.Round(_maskButton.Bounds.Width, 2),
+                ["button_height"] = Math.Round(_maskButton.Bounds.Height, 2),
+                ["icon_code"] = StandardPrivacyIcons.Code(TileSettings.Mask),
+                ["icon_key"] = StandardPrivacyIcons.Key(TileSettings.Mask),
+                ["tooltip"] = ToolTip.GetTip(_maskButton)?.ToString() ?? "",
+                ["host_shown_as_mask"] = _realHost.Length > 0 && _host.Text != _realHost,
+                ["host_readonly"] = _host.IsReadOnly,
+                ["port_readonly"] = _port.IsReadOnly,
+                ["login_readonly"] = _login.IsReadOnly
             }
         }.ToJsonString();
     }
@@ -458,6 +503,61 @@ public sealed class ConnectionForm : StandardWindow
         RefreshKeyClearVisibility();
     }
 
+    /// <summary>Тот же переключатель, что у глазика главного окна: общий TileSettings.Mask.</summary>
+    private void ToggleMask()
+    {
+        TileSettings.Mask = !TileSettings.Mask;
+        TileSettings.Save();
+        TileSettings.Changed?.Invoke();
+        Program.Log("форма подключения: маска IP = " + (TileSettings.Mask ? "вкл" : "выкл"));
+    }
+
+    /// <summary>Пара ICON-004-1 ↔ ICON-004-2, активная тематическая подложка и парный tooltip.</summary>
+    private void UpdateMaskButton()
+    {
+        bool hidden = TileSettings.Mask;
+        _maskButton.Classes.Set("active", hidden);
+        _maskGlyph.Data = StandardPrivacyIcons.Geometry(hidden);
+        _maskGlyph.Themed(Avalonia.Controls.Shapes.Shape.StrokeProperty, hidden ? "FlAccentBrush" : "FlHeaderTextBrush");
+        ToolTip.SetTip(_maskButton, Loc[hidden ? "main.privacy_show_tip" : "main.privacy_hide_tip"]);
+    }
+
+    /// <summary>Глазик переключили здесь или в главном окне — поля и значок меняются сразу.
+    /// При скрытии сохраняем только что введённые реальные значения, при показе
+    /// возвращаем их в поля; маскированные звёздочки никогда не попадают в книгу.</summary>
+    private void OnPrivacyChanged()
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(OnPrivacyChanged);
+            return;
+        }
+        bool masked = TileSettings.Mask;
+        if (masked != _fieldsMasked)
+        {
+            if (masked)
+            {
+                _realHost = (_host.Text ?? "").Trim();
+                _realLogin = (_login.Text ?? "").Trim();
+                if (int.TryParse(_port.Text, out var typedPort)) _realPort = typedPort;
+                _host.Text = Masking.Ip(_realHost);
+                _port.Text = Masking.Port(_realPort);
+                _login.Text = Masking.Hidden(_realLogin);
+            }
+            else
+            {
+                _host.Text = _realHost;
+                _port.Text = _realPort.ToString();
+                _login.Text = _realLogin;
+            }
+            _fieldsMasked = masked;
+        }
+        _host.IsReadOnly = masked;
+        _port.IsReadOnly = masked;
+        _login.IsReadOnly = masked;
+        UpdateMaskButton();
+    }
+
     private void OnLocalizerChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (!string.IsNullOrEmpty(e.PropertyName) && e.PropertyName != "Language") return;
@@ -470,6 +570,7 @@ public sealed class ConnectionForm : StandardWindow
         foreach (var pair in _textKeys) pair.Key.Text = Loc[pair.Value];
         foreach (var pair in _buttonKeys) pair.Key.Content = Loc[pair.Value];
         ApplyPlaceholders();
+        UpdateMaskButton();
         RefreshStatus();
 
         var folderId = SelectedFolderChoice().Id;
@@ -516,7 +617,6 @@ public sealed class ConnectionForm : StandardWindow
             SelectFolder(folderId);
             _realHost = device.Host;
             _realLogin = device.Login;
-            _realName = device.Name;
             _realPort = device.Port;
 
             _host.Text = TileSettings.Mask ? Masking.Ip(device.Host) : device.Host;
@@ -613,11 +713,16 @@ public sealed class ConnectionForm : StandardWindow
     /// Проверка связи с SiaDesk по адресу и порту из формы.
     private async System.Threading.Tasks.Task CheckAsync()
     {
-        var host = (_host.Text ?? "").Trim();
-        var port = int.TryParse(_port.Text, out var p) ? p : 48803;
+        var masked = TileSettings.Mask;
+        var host = masked ? _realHost : (_host.Text ?? "").Trim();
+        var port = masked ? _realPort : (int.TryParse(_port.Text, out var p) ? p : 48803);
         if (host.Length == 0) { SetStatus("connection.status_no_host", "FlAlarmBrush"); return; }
 
-        SetStatus("connection.status_checking_fmt", "FlMutedBrush", host, port);
+        // Проверяем реальные адрес/порт, но в видимой строке статуса при
+        // включённой маске оставляем только замаскированные значения.
+        var shownHost = masked ? Masking.Ip(host) : host;
+        var shownPort = masked ? Masking.Port(port) : port.ToString();
+        SetStatus("connection.status_checking_fmt", "FlMutedBrush", shownHost, shownPort);
         try
         {
             // Связь проверяет сервис, а не своя копия HTTP-клиента в форме.
@@ -632,9 +737,9 @@ public sealed class ConnectionForm : StandardWindow
 
             var alive = await health.PingAsync(host, port);
             if (alive)
-                SetStatus("connection.status_ok_fmt", "FlGreenBrush", host, port);
+                SetStatus("connection.status_ok_fmt", "FlGreenBrush", shownHost, shownPort);
             else
-                SetStatus("connection.status_fail_fmt", "FlAlarmBrush", host, port);
+                SetStatus("connection.status_fail_fmt", "FlAlarmBrush", shownHost, shownPort);
         }
         catch (Exception ex)
         {
@@ -655,7 +760,7 @@ public sealed class ConnectionForm : StandardWindow
             var device = new Device
             {
                 Id = _id,
-                Name = TileSettings.Mask ? _realName : (_name.Text ?? "").Trim(),
+                Name = (_name.Text ?? "").Trim(),
                 Group = folder.Id.Length == 0 ? "" : folder.Title.Trim(),
                 FolderId = folder.Id,
                 Host = TileSettings.Mask ? _realHost : (_host.Text ?? "").Trim(),

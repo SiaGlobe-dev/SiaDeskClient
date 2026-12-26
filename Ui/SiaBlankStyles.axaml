@@ -115,6 +115,10 @@
     <Style Selector="Button.headerIcon:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource FlPanelAltBrush}"/>
     </Style>
+    <Style Selector="Button.maskToggle.active /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource FlAccentSoftBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource FlAccentBrush}"/>
+    </Style>
     <Style Selector="Button.langBtn, Button.themeBtn">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="{DynamicResource FlHeaderTextBrush}"/>
