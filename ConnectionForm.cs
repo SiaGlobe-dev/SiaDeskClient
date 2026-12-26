@@ -34,6 +34,10 @@ public sealed class ConnectionForm : StandardWindow
     private readonly TextBox _login = new();
     private readonly TextBox _password = new() { PasswordChar = '•' };
     private readonly TextBox _key = new();
+    private readonly Button _clearKey = new();
+    private readonly Grid _keyInput = new();
+    private readonly StackPanel _buttons = new();
+    private readonly Border _footer = new();
     private readonly ComboBox _access = new();
     // Старые поля книги подключений fps/quality/scale больше не показываем:
     // активный поток берёт частоту и цветность из общих настроек сеанса, а масштаб
@@ -66,6 +70,7 @@ public sealed class ConnectionForm : StandardWindow
     /// Признаки уже сохранённых секретов: от них зависит подсказка в пустом поле.
     private bool _passwordSaved;
     private bool _keySaved;
+    private bool _keyCleared;
 
     /// Текущее состояние строки статуса храним как ключ и аргументы, чтобы перевести его заново.
     private string? _statusKey;
@@ -97,6 +102,37 @@ public sealed class ConnectionForm : StandardWindow
         var bodySize = UiFonts.Base;
         FontSize = bodySize;
         _labelColumnWidth = Math.Round(230 * Math.Max(1, bodySize / 20));
+        _key.FontSize = bodySize;
+
+        // Крестик очистки ключа: очищает и уже сохранённый секрет (поле при этом
+        // пустое), поэтому просто «стереть текст» недостаточно.
+        var clearGlyph = new Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse("M6 6l12 12 M18 6L6 18"),
+            Width = 16,
+            Height = 16,
+            Stretch = Stretch.Uniform,
+            StrokeThickness = 1.75,
+            StrokeLineCap = PenLineCap.Round,
+            StrokeJoin = PenLineJoin.Round
+        };
+        clearGlyph.Themed(Avalonia.Controls.Shapes.Shape.StrokeProperty, "FlTextBrush");
+        _clearKey.Content = new Viewbox { Width = 16, Height = 16, Child = clearGlyph };
+        _clearKey.Width = 36;
+        _clearKey.MinWidth = 36;
+        _clearKey.Padding = new Thickness(0);
+        _clearKey.Margin = new Thickness(4, 0, 0, 0);
+        _clearKey.HorizontalAlignment = HorizontalAlignment.Right;
+        _clearKey.VerticalAlignment = VerticalAlignment.Stretch;
+        _clearKey.Classes.Add("ghost");
+        _clearKey.IsVisible = false;
+        _clearKey.Click += (_, _) => ClearDeviceKey();
+        _keyInput.ColumnDefinitions = new ColumnDefinitions("*,Auto");
+        _keyInput.Children.Add(_key);
+        Grid.SetColumn(_key, 0);
+        Grid.SetColumn(_clearKey, 1);
+        _keyInput.Children.Add(_clearKey);
+        _key.TextChanged += (_, _) => OnDeviceKeyTextChanged();
 
         ConfigureHeader(_id.Length > 0 ? "connection.edit_title" : "connection.new_title");
         SetFormSize(940, 820, 720, 560);
@@ -120,7 +156,7 @@ public sealed class ConnectionForm : StandardWindow
             Field("connection.port_label", _port),
             Field("connection.login_label", _login),
             Field("connection.password_label", _password),
-            Field("connection.device_key_label", _key)));
+            Field("connection.device_key_label", _keyInput)));
 
         var transferNote = new TextBlock
         {
@@ -135,13 +171,9 @@ public sealed class ConnectionForm : StandardWindow
             Field("connection.access_label", _access),
             Field("connection.stretch_label", _stretch)));
 
-        var buttons = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 10,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 4, 0, 0)
-        };
+        _buttons.Orientation = Orientation.Horizontal;
+        _buttons.Spacing = 10;
+        _buttons.HorizontalAlignment = HorizontalAlignment.Right;
 
         _status = new TextBlock
         {
@@ -150,8 +182,6 @@ public sealed class ConnectionForm : StandardWindow
             TextWrapping = TextWrapping.Wrap,
             MinHeight = 20
         }.Themed(TextBlock.ForegroundProperty, _statusTone);
-        panel.Children.Add(_status);
-
         var check = new Button { Content = Loc["connection.check_button"] }.Ghost();
         RegisterButton(check, "connection.check_button");
         check.Click += async (_, _) => await CheckAsync();
@@ -175,17 +205,32 @@ public sealed class ConnectionForm : StandardWindow
                 .Themed(Button.BorderBrushProperty, "FlAlarmBrush");
             RegisterButton(remove, "connection.delete_button");
             remove.Click += (_, _) => DeleteThis();
-            buttons.Children.Add(remove);
+            _buttons.Children.Add(remove);
         }
 
-        buttons.Children.Add(check);
-        buttons.Children.Add(cancel);
-        buttons.Children.Add(save);
-        panel.Children.Add(buttons);
+        _buttons.Children.Add(check);
+        _buttons.Children.Add(cancel);
+        _buttons.Children.Add(save);
 
         _scroll.Content = panel;
         _scroll.HorizontalAlignment = HorizontalAlignment.Stretch;
-        SetBody(_scroll);
+
+        // Нижняя строка действий закреплена вне ScrollViewer: кнопки всегда видны,
+        // даже когда карточки формы прокручены до середины или до конца.
+        var footerContent = new StackPanel { Spacing = 8 };
+        footerContent.Children.Add(_status);
+        footerContent.Children.Add(_buttons);
+        _footer.BorderThickness = new Thickness(0, 1, 0, 0);
+        _footer.Padding = new Thickness(24, 10, 24, 16);
+        _footer.Child = footerContent;
+        _footer.Themed(Border.BorderBrushProperty, "FlLineBrush");
+
+        var body = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+        Grid.SetRow(_scroll, 0);
+        body.Children.Add(_scroll);
+        Grid.SetRow(_footer, 1);
+        body.Children.Add(_footer);
+        SetBody(body);
 
         // Открываем с начала формы: фокус в имя, прокрутка сверху.
         Opened += (_, _) =>
@@ -202,7 +247,7 @@ public sealed class ConnectionForm : StandardWindow
     }
 
     /// Строка формы как в SiaBlank: подпись слева, поле справа.
-    private Control Field(string labelKey, TemplatedControl input)
+    private Control Field(string labelKey, Control input)
     {
         var row = new Grid
         {
@@ -221,8 +266,11 @@ public sealed class ConnectionForm : StandardWindow
         }.Themed(TextBlock.ForegroundProperty, "FlMutedBrush");
         RegisterText(text, labelKey);
 
-        input.FontSize = UiFonts.Base;
-        if (input is not CheckBox) input.HorizontalAlignment = HorizontalAlignment.Stretch;
+        if (input is TemplatedControl templated)
+        {
+            templated.FontSize = UiFonts.Base;
+            if (templated is not CheckBox) templated.HorizontalAlignment = HorizontalAlignment.Stretch;
+        }
 
         Grid.SetColumn(text, 0);
         Grid.SetColumn(input, 1);
@@ -303,6 +351,9 @@ public sealed class ConnectionForm : StandardWindow
                 ["width"] = Math.Round(input.Bounds.Width, 2),
                 ["height"] = Math.Round(input.Bounds.Height, 2)
             };
+        var pinned = _buttons.TranslatePoint(new Point(0, 0), this);
+        var pinnedTop = pinned is null ? -1 : Math.Round(pinned.Value.Y, 2);
+        var pinnedBottom = pinned is null ? -1 : Math.Round(pinned.Value.Y + _buttons.Bounds.Height, 2);
         return new JsonObject
         {
             ["ok"] = true,
@@ -317,8 +368,65 @@ public sealed class ConnectionForm : StandardWindow
             ["viewport_height"] = Math.Round(_scroll.Viewport.Height, 2),
             ["labels"] = labels,
             ["buttons"] = buttons,
-            ["inputs"] = inputs
+            ["inputs"] = inputs,
+            ["pinned_actions"] = new JsonObject
+            {
+                ["visible"] = _buttons.IsEffectivelyVisible,
+                ["top"] = pinnedTop,
+                ["bottom"] = pinnedBottom,
+                ["window_height"] = Math.Round(Bounds.Height, 2),
+                ["fully_inside_window"] = pinned is not null && pinnedTop >= 0 && pinnedBottom <= Bounds.Height + 0.5
+            },
+            ["key_clear"] = new JsonObject
+            {
+                ["visible"] = _clearKey.IsEffectivelyVisible,
+                ["stored_key"] = _encryptedKey.Length > 0,
+                ["typed_key"] = !string.IsNullOrWhiteSpace(_key.Text),
+                ["cleared"] = _keyCleared,
+                ["width"] = Math.Round(_clearKey.Bounds.Width, 2),
+                ["height"] = Math.Round(_clearKey.Bounds.Height, 2)
+            }
         }.ToJsonString();
+    }
+
+    /// <summary>Локальная диагностика: прокрутить содержимое, не трогая закреплённые кнопки.</summary>
+    public void SetScrollForTest(double y)
+    {
+        var max = Math.Max(0, _scroll.Extent.Height - _scroll.Viewport.Height);
+        _scroll.Offset = new Vector(0, Math.Clamp(y, 0, max));
+    }
+
+    /// <summary>Локальная диагностика того же действия, что делает крестик поля ключа.</summary>
+    public void ClearDeviceKeyForTest() => ClearDeviceKey();
+
+    private void RefreshKeyClearVisibility()
+    {
+        _clearKey.IsVisible = !string.IsNullOrEmpty(_key.Text) || _keySaved || _encryptedKey.Length > 0;
+    }
+
+    private void OnDeviceKeyTextChanged()
+    {
+        RefreshKeyClearVisibility();
+        if (_status is null) return;
+        if (_statusKey == "connection.device_key_cleared" && !string.IsNullOrWhiteSpace(_key.Text))
+        {
+            _statusKey = null;
+            _status.Text = "";
+        }
+    }
+
+    /// <summary>Очистить и введённый, и уже сохранённый ключ; пустое поле при сохранении
+    /// теперь означает именно удаление ключа, а не «оставить прежний».</summary>
+    private void ClearDeviceKey()
+    {
+        _encryptedKey = "";
+        _keySaved = false;
+        _keyCleared = true;
+        _key.Text = "";
+        ApplyPlaceholders();
+        RefreshKeyClearVisibility();
+        SetStatus("connection.device_key_cleared", "FlMutedBrush");
+        _key.Focus();
     }
 
     private void ApplyPlaceholders()
@@ -331,7 +439,11 @@ public sealed class ConnectionForm : StandardWindow
             : Loc["connection.password_placeholder"];
         _key.PlaceholderText = _keySaved
             ? Loc["connection.saved_secret_placeholder"]
-            : Loc["connection.device_key_placeholder"];
+            : _keyCleared
+                ? Loc["connection.device_key_cleared_placeholder"]
+                : Loc["connection.device_key_placeholder"];
+        ToolTip.SetTip(_clearKey, Loc["connection.device_key_clear_tip"]);
+        RefreshKeyClearVisibility();
     }
 
     private void OnLocalizerChanged(object? sender, PropertyChangedEventArgs e)
@@ -409,7 +521,9 @@ public sealed class ConnectionForm : StandardWindow
             // что пароля или ключа нет вовсе.
             _passwordSaved = device.EncryptedPassword.Length > 0;
             _keySaved = device.EncryptedDeviceKey.Length > 0;
+            _keyCleared = false;
             ApplyPlaceholders();
+            RefreshKeyClearVisibility();
 
             RefreshAccessChoices(device.Access == DeviceAccess.View ? "view" : "full");
             _legacyFps = device.Fps;

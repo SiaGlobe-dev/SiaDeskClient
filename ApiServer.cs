@@ -458,7 +458,14 @@ public static class ApiServer
                         {
                             if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime connLife &&
                                 connLife.Windows.OfType<ConnectionForm>().FirstOrDefault(w => w.IsVisible) is { } connForm)
+                            {
+                                if (double.TryParse(ctx.Request.QueryString["scroll"], NumberStyles.Float,
+                                        CultureInfo.InvariantCulture, out var scrollY))
+                                    connForm.SetScrollForTest(scrollY);
+                                if (ctx.Request.QueryString["clear_key"] == "1")
+                                    connForm.ClearDeviceKeyForTest();
                                 return connForm.TypographyStateJson();
+                            }
                             return "{\"ok\":false,\"error\":\"форма подключения не открыта\"}";
                         });
                         break;
