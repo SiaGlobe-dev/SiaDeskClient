@@ -102,6 +102,7 @@ public sealed class ConnectionForm : StandardWindow
         var bodySize = UiFonts.Base;
         FontSize = bodySize;
         _labelColumnWidth = Math.Round(230 * Math.Max(1, bodySize / 20));
+        _port.Width = Math.Round(112 * Math.Max(1, bodySize / 20));
         _key.FontSize = bodySize;
 
         // Крестик очистки ключа: очищает и уже сохранённый секрет (поле при этом
@@ -147,13 +148,24 @@ public sealed class ConnectionForm : StandardWindow
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
 
+        // Host и Port — одна строка: адрес занимает свободное место, порт
+        // компактной колонкой стоит сразу справа от него.
+        var hostPortRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var hostField = Field("connection.host_label", _host);
+        var portField = Field("connection.port_label", _port,
+            Math.Round(72 * Math.Max(1, bodySize / 20)));
+        portField.Margin = new Thickness(14, 3, 0, 3);
+        Grid.SetColumn(hostField, 0);
+        Grid.SetColumn(portField, 1);
+        hostPortRow.Children.Add(hostField);
+        hostPortRow.Children.Add(portField);
+
         panel.Children.Add(MakeCard("connection.section_connection",
             Field("connection.name_label", _name),
             // Папку выбираем из книги: у папки номер — он и есть ключ.
             // Создаются и переименовываются папки в дереве слева, а не здесь.
             Field("connection.folder_label", _folder),
-            Field("connection.host_label", _host),
-            Field("connection.port_label", _port),
+            hostPortRow,
             Field("connection.login_label", _login),
             Field("connection.password_label", _password),
             Field("connection.device_key_label", _keyInput)));
@@ -247,11 +259,11 @@ public sealed class ConnectionForm : StandardWindow
     }
 
     /// Строка формы как в SiaBlank: подпись слева, поле справа.
-    private Control Field(string labelKey, Control input)
+    private Control Field(string labelKey, Control input, double? labelWidth = null)
     {
         var row = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions($"{_labelColumnWidth.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)},*"),
+            ColumnDefinitions = new ColumnDefinitions($"{(labelWidth ?? _labelColumnWidth).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)},*"),
             Margin = new Thickness(0, 3, 0, 3)
         };
 
