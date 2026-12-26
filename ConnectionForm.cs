@@ -4,12 +4,15 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using SiaDeskClient.Models;
+using SiaDeskClient.Services;
 using SiaDeskClient.Ui;
 
 namespace SiaDeskClient;
@@ -58,6 +61,7 @@ public sealed class ConnectionForm : StandardWindow
     /// Тексты и подписи, которые меняются вместе с языком.
     private readonly Dictionary<TextBlock, string> _textKeys = new();
     private readonly Dictionary<Button, string> _buttonKeys = new();
+    private double _labelColumnWidth = 230;
 
     /// Признаки уже сохранённых секретов: от них зависит подсказка в пустом поле.
     private bool _passwordSaved;
@@ -87,6 +91,12 @@ public sealed class ConnectionForm : StandardWindow
         _id = id ?? "";
         _startFolderId = folderId ?? "";
         _changed = changed;
+        // Шрифт окна — от общей настройки клиента, а не 15 px из шаблона StandardWindow.
+        // База 20: поля, подписи и кнопки 20 px, заголовки секций 24 px, пояснение 16 px.
+        // При увеличении настройки всё растёт от того же UiFonts.Base.
+        var bodySize = UiFonts.Base;
+        FontSize = bodySize;
+        _labelColumnWidth = Math.Round(230 * Math.Max(1, bodySize / 20));
 
         ConfigureHeader(_id.Length > 0 ? "connection.edit_title" : "connection.new_title");
         SetFormSize(940, 820, 720, 560);
@@ -114,7 +124,7 @@ public sealed class ConnectionForm : StandardWindow
 
         var transferNote = new TextBlock
         {
-            FontSize = 14,
+            FontSize = Math.Max(16, bodySize - 4),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 2, 0, 6)
         }.Themed(TextBlock.ForegroundProperty, "FlMutedBrush");
@@ -135,6 +145,7 @@ public sealed class ConnectionForm : StandardWindow
 
         _status = new TextBlock
         {
+            FontSize = bodySize,
             FontWeight = FontWeight.SemiBold,
             TextWrapping = TextWrapping.Wrap,
             MinHeight = 20
@@ -191,16 +202,17 @@ public sealed class ConnectionForm : StandardWindow
     }
 
     /// Строка формы как в SiaBlank: подпись слева, поле справа.
-    private Control Field(string labelKey, Control input)
+    private Control Field(string labelKey, TemplatedControl input)
     {
         var row = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("230,*"),
+            ColumnDefinitions = new ColumnDefinitions($"{_labelColumnWidth.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)},*"),
             Margin = new Thickness(0, 3, 0, 3)
         };
 
         var text = new TextBlock
         {
+            FontSize = UiFonts.Base,
             FontWeight = FontWeight.SemiBold,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
@@ -209,8 +221,8 @@ public sealed class ConnectionForm : StandardWindow
         }.Themed(TextBlock.ForegroundProperty, "FlMutedBrush");
         RegisterText(text, labelKey);
 
-        if (input is not CheckBox)
-            input.HorizontalAlignment = HorizontalAlignment.Stretch;
+        input.FontSize = UiFonts.Base;
+        if (input is not CheckBox) input.HorizontalAlignment = HorizontalAlignment.Stretch;
 
         Grid.SetColumn(text, 0);
         Grid.SetColumn(input, 1);
@@ -225,7 +237,7 @@ public sealed class ConnectionForm : StandardWindow
         var body = new StackPanel { Spacing = 4 };
         var title = new TextBlock
         {
-            FontSize = 16,
+            FontSize = UiFonts.Base + 4,
             FontWeight = FontWeight.Bold,
             Margin = new Thickness(0, 0, 0, 6)
         }.Accent();
@@ -248,7 +260,65 @@ public sealed class ConnectionForm : StandardWindow
     private void RegisterButton(Button button, string key)
     {
         button.Content = Loc[key];
+        button.FontSize = UiFonts.Base;
         _buttonKeys[button] = key;
+    }
+
+    /// <summary>Живая диагностика типографики формы подключения: фактические
+    /// размеры TextBlock/полей/кнопок, видимая область и прокрутка.</summary>
+    public string TypographyStateJson()
+    {
+        JsonObject TextState(TextBlock block, string role) => new()
+        {
+            ["role"] = role,
+            ["text"] = block.Text ?? "",
+            ["font_size"] = block.FontSize,
+            ["font_weight"] = block.FontWeight.ToString(),
+            ["width"] = Math.Round(block.Bounds.Width, 2),
+            ["height"] = Math.Round(block.Bounds.Height, 2)
+        };
+        var labels = new JsonObject();
+        foreach (var pair in _textKeys) labels[pair.Value] = TextState(pair.Key, "label");
+        var buttons = new JsonObject();
+        foreach (var pair in _buttonKeys)
+            buttons[pair.Value] = new JsonObject
+            {
+                ["role"] = "button",
+                ["text"] = pair.Key.Content?.ToString() ?? "",
+                ["font_size"] = pair.Key.FontSize,
+                ["width"] = Math.Round(pair.Key.Bounds.Width, 2),
+                ["height"] = Math.Round(pair.Key.Bounds.Height, 2),
+                ["enabled"] = pair.Key.IsEnabled
+            };
+        var inputs = new JsonObject();
+        foreach (var (name, input) in new (string, TemplatedControl)[]
+                 {
+                     ("name", _name), ("folder", _folder), ("host", _host), ("port", _port),
+                     ("login", _login), ("password", _password), ("device_key", _key),
+                     ("access", _access), ("stretch", _stretch)
+                 })
+            inputs[name] = new JsonObject
+            {
+                ["font_size"] = input.FontSize,
+                ["width"] = Math.Round(input.Bounds.Width, 2),
+                ["height"] = Math.Round(input.Bounds.Height, 2)
+            };
+        return new JsonObject
+        {
+            ["ok"] = true,
+            ["language"] = Localizer.Instance.Language,
+            ["base_font_size"] = UiFonts.Base,
+            ["window_font_size"] = FontSize,
+            ["window_width"] = Math.Round(Bounds.Width, 2),
+            ["window_height"] = Math.Round(Bounds.Height, 2),
+            ["label_column_width"] = _labelColumnWidth,
+            ["scroll_offset"] = Math.Round(_scroll.Offset.Y, 2),
+            ["extent_height"] = Math.Round(_scroll.Extent.Height, 2),
+            ["viewport_height"] = Math.Round(_scroll.Viewport.Height, 2),
+            ["labels"] = labels,
+            ["buttons"] = buttons,
+            ["inputs"] = inputs
+        }.ToJsonString();
     }
 
     private void ApplyPlaceholders()

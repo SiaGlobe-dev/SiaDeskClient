@@ -451,6 +451,17 @@ public static class ApiServer
                         break;
                     }
 
+                    // Фактическая типографика открытой формы подключения (без мышки).
+                    case "/api/connection-form/state":
+                        body = Dispatcher.UIThread.Invoke(() =>
+                        {
+                            if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime connLife &&
+                                connLife.Windows.OfType<ConnectionForm>().FirstOrDefault(w => w.IsVisible) is { } connForm)
+                                return connForm.TypographyStateJson();
+                            return "{\"ok\":false,\"error\":\"форма подключения не открыта\"}";
+                        });
+                        break;
+
                     // Открыть «Настройку Клиента» без мышки. Окно модальное, поэтому Post:
                     // запрос отвечает сразу, а окно живёт само.
                     case "/api/tile-settings":
