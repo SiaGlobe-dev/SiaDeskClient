@@ -96,6 +96,16 @@ public sealed class InstanceInfoBar : Border
 
     public void Refresh()
     {
+        // Скрытый режим убирает полосу целиком: ни текста ID, ни кнопки копирования,
+        // ни пустого 24-пиксельного следа под шапкой не остаётся.
+        // Маска действует для всех окон: главного, активного сеанса и вспомогательных.
+        bool hidden = TileSettings.Mask;
+        IsVisible = !hidden;
+        if (hidden)
+        {
+            _text.Text = "";
+            return;
+        }
         _text.Text = _textProvider();
         ToolTip.SetTip(_copy, Localizer.Instance["instance.copy_id"]);
     }

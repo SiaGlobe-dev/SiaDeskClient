@@ -229,6 +229,7 @@
     "connection.fps_label": "Кадров в секунду",
     "connection.quality_label": "Качество",
     "connection.scale_label": "Масштаб",
+    "connection.transfer_note": "Частоту кадров и цветность потока настраивайте в окне сеанса → «Дополнительные настройки». Разрешение передаётся без уменьшения (масштаб 1:1).",
     "connection.stretch_label": "Растягивать кадр",
     "connection.check_button": "Проверить связь",
     "connection.cancel_button": "Отмена",

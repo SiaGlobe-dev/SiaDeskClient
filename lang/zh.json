@@ -229,6 +229,7 @@
     "connection.fps_label": "每秒帧数",
     "connection.quality_label": "质量",
     "connection.scale_label": "缩放",
+    "connection.transfer_note": "请在会话窗口的“附加设置”中调整帧率和色彩精度。分辨率以 1:1 原样传输，不缩小。",
     "connection.stretch_label": "拉伸画面",
     "connection.check_button": "检查连接",
     "connection.cancel_button": "取消",

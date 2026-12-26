@@ -56,6 +56,8 @@ public partial class MainWindow : Window
         Closed += (_, _) => ThemeManager.Changed -= OnUiThemeChanged;
         Localizer.Instance.PropertyChanged += OnLocalizerChanged;
         Closed += (_, _) => Localizer.Instance.PropertyChanged -= OnLocalizerChanged;
+        TileSettings.Changed += OnTileSettingsChanged;
+        Closed += (_, _) => TileSettings.Changed -= OnTileSettingsChanged;
 
         InitializeHeader();
 
@@ -156,6 +158,14 @@ public partial class MainWindow : Window
     {
         Avalonia.Threading.Dispatcher.UIThread.Post(ApplyHeaderState);
     }
+
+    /// Режим приватности влияет на полосу ID под шапкой главного окна.
+    private void OnTileSettingsChanged()
+        => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            UpdateMaskButton();
+            ApplyHeaderState();
+        });
 
     private void OnThemeClick(object? sender, RoutedEventArgs e)
     {

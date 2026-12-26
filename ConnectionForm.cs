@@ -32,9 +32,12 @@ public sealed class ConnectionForm : StandardWindow
     private readonly TextBox _password = new() { PasswordChar = '•' };
     private readonly TextBox _key = new();
     private readonly ComboBox _access = new();
-    private readonly TextBox _fps = new() { Text = "18" };
-    private readonly TextBox _quality = new() { Text = "90" };
-    private readonly TextBox _scale = new() { Text = "1" };
+    // Старые поля книги подключений fps/quality/scale больше не показываем:
+    // активный поток берёт частоту и цветность из общих настроек сеанса, а масштаб
+    // всегда 1.0. Значения сохраняем без изменений ради совместимости книги.
+    private int _legacyFps = 18;
+    private int _legacyQuality = 90;
+    private double _legacyScale = 1;
 
     /// Растягивать кадр по ширине окна при подключении к этому ПК.
     private readonly CheckBox _stretch = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -109,11 +112,17 @@ public sealed class ConnectionForm : StandardWindow
             Field("connection.password_label", _password),
             Field("connection.device_key_label", _key)));
 
+        var transferNote = new TextBlock
+        {
+            FontSize = 14,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 2, 0, 6)
+        }.Themed(TextBlock.ForegroundProperty, "FlMutedBrush");
+        RegisterText(transferNote, "connection.transfer_note");
+
         panel.Children.Add(MakeCard("connection.section_transfer",
+            transferNote,
             Field("connection.access_label", _access),
-            Field("connection.fps_label", _fps),
-            Field("connection.quality_label", _quality),
-            Field("connection.scale_label", _scale),
             Field("connection.stretch_label", _stretch)));
 
         var buttons = new StackPanel
@@ -333,9 +342,9 @@ public sealed class ConnectionForm : StandardWindow
             ApplyPlaceholders();
 
             RefreshAccessChoices(device.Access == DeviceAccess.View ? "view" : "full");
-            _fps.Text = device.Fps.ToString();
-            _quality.Text = device.Quality.ToString();
-            _scale.Text = device.Scale.ToString();
+            _legacyFps = device.Fps;
+            _legacyQuality = device.Quality;
+            _legacyScale = device.Scale;
             _stretch.IsChecked = device.Stretch;
         }
         catch (Exception ex) { Program.Log("форма: " + ex.Message); }
@@ -461,9 +470,9 @@ public sealed class ConnectionForm : StandardWindow
                         as SiaDeskClient.Services.ISecretStore)?.EncryptKey(plainKey) ?? plainKey
                     : _encryptedKey,
                 Access = SelectedAccessValue() == "view" ? DeviceAccess.View : DeviceAccess.Full,
-                Fps = int.TryParse(_fps.Text, out var fps) ? fps : 18,
-                Quality = int.TryParse(_quality.Text, out var quality) ? quality : 90,
-                Scale = double.TryParse(_scale.Text, out var scale) ? scale : 1,
+                Fps = _legacyFps,
+                Quality = _legacyQuality,
+                Scale = _legacyScale,
                 Stretch = _stretch.IsChecked == true,
                 Mode = "high"
             };

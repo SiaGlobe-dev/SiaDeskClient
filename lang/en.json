@@ -229,6 +229,7 @@
     "connection.fps_label": "Frames per second",
     "connection.quality_label": "Quality",
     "connection.scale_label": "Scale",
+    "connection.transfer_note": "Configure the frame rate and colour detail of the stream in the session window → Additional settings. Resolution is transferred without downscaling (1:1).",
     "connection.stretch_label": "Stretch frame",
     "connection.check_button": "Check connection",
     "connection.cancel_button": "Cancel",

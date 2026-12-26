@@ -47,10 +47,12 @@ public partial class StandardWindow : Window
 
         ThemeManager.Changed += OnThemeChanged;
         Localizer.Instance.PropertyChanged += OnLocalizerChanged;
+        TileSettings.Changed += OnTileSettingsChanged;
         Closed += (_, _) =>
         {
             ThemeManager.Changed -= OnThemeChanged;
             Localizer.Instance.PropertyChanged -= OnLocalizerChanged;
+            TileSettings.Changed -= OnTileSettingsChanged;
             _logoBitmap?.Dispose();
             _logoBitmap = null;
         };
@@ -123,6 +125,9 @@ public partial class StandardWindow : Window
     private void OnThemeChanged() => Dispatcher.UIThread.Post(RefreshHeader);
 
     private void OnLocalizerChanged(object? sender, PropertyChangedEventArgs e) => Dispatcher.UIThread.Post(RefreshHeader);
+
+    /// Режим приватности переключили — полоса ID должна исчезнуть/вернуться сразу.
+    private void OnTileSettingsChanged() => Dispatcher.UIThread.Post(RefreshHeader);
 
     private void RefreshHeader()
     {
