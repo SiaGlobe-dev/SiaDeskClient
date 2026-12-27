@@ -6,6 +6,7 @@ using Avalonia.Controls.Shapes;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using SiaButtonKit;
 
 namespace SiaDeskClient.Ui;
@@ -18,7 +19,7 @@ public sealed class InstanceInfoBar : Border
 
     private readonly TextBlock _text = new()
     {
-        FontSize = 12,
+        FontSize = 17,
         FontWeight = FontWeight.SemiBold,
         VerticalAlignment = VerticalAlignment.Center,
         TextTrimming = TextTrimming.CharacterEllipsis
@@ -33,6 +34,10 @@ public sealed class InstanceInfoBar : Border
         _owner = owner;
         _textProvider = textProvider;
         _copyProvider = copyProvider;
+        // Полоса ID — часть окна настроек и других стандартных форм: вторичный текст ×0.85.
+        _text.FontSize = UiTypography.Px(16);
+        Height = Math.Max(24, Math.Ceiling(UiTypography.Px(16) + 8));
+        SiaSettingsKit.SettingsKit.Changed += OnTypographyChanged;
 
         Height = 24;
         Padding = new Thickness(14, 0, 12, 0);
@@ -85,6 +90,13 @@ public sealed class InstanceInfoBar : Border
         grid.Children.Add(_copy);
         Child = grid;
         Refresh();
+    }
+
+    private void OnTypographyChanged(SiaSettingsKit.UiSettings ui)
+    {
+        if (!Dispatcher.UIThread.CheckAccess()) { Dispatcher.UIThread.Post(() => OnTypographyChanged(ui)); return; }
+        _text.FontSize = UiTypography.Px(16);
+        Height = Math.Max(24, Math.Ceiling(UiTypography.Px(16) + 8));
     }
 
     public void SetProviders(Func<string> textProvider, Func<string> copyProvider)
