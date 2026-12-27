@@ -20,8 +20,10 @@ using SiaDeskClient.Services;
 using SiaDeskClient.Ui;
 using SiaDeskClient.ViewModels;
 using SiaGlobe.UI.Kit;
+using SiaGlobe.UI.Kit.Controls;
 using SiaGlobe.UI.Kit.Icons;
 using SiaGlobe.UI.Kit.Theming;
+using SiaGlobe.UI.Kit.Windows;
 
 namespace SiaDeskClient;
 
@@ -607,10 +609,38 @@ public static class ApiServer
                                 return "{\"ok\":false,\"error\":\"нет desktop lifetime\"}";
                             TileSettingsWindow? win = tileLife.Windows.OfType<TileSettingsWindow>().LastOrDefault(w => w.IsVisible);
                             if (win is null) return "{\"ok\":false,\"error\":\"Настройка клиента не открыта\"}";
-                            if (int.TryParse(ctx.Request.QueryString["tab"], out int tab)) win.SelectTabForTest(tab);
                             if (double.TryParse(ctx.Request.QueryString["scroll"], NumberStyles.Float,
                                     CultureInfo.InvariantCulture, out var tileScroll))
                                 win.SetScrollForTest(tileScroll);
+                            // ?control=<id>&value=<...> двигает фактический контрол строки ядра,
+                            // чтобы проверять живую реакцию без мышки (toggle/slider/number/text).
+                            string controlId = ctx.Request.QueryString["control"] ?? "";
+                            string rawValue = ctx.Request.QueryString["value"] ?? "";
+                            if (controlId.Length > 0)
+                            {
+                                var control = win.FindRowControl(controlId);
+                                if (control is null) return "{\"ok\":false,\"error\":\"строка не найдена\"}";
+                                switch (control)
+                                {
+                                    case ToggleSwitch toggle when rawValue is "1" or "true" or "on" or "0" or "false" or "off":
+                                        toggle.IsChecked = rawValue is "1" or "true" or "on";
+                                        break;
+                                    case CheckBox check when rawValue is "1" or "true" or "on" or "0" or "false" or "off":
+                                        check.IsChecked = rawValue is "1" or "true" or "on";
+                                        break;
+                                    case Slider slider when double.TryParse(rawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var number):
+                                        slider.Value = Math.Clamp(number, slider.Minimum, slider.Maximum);
+                                        break;
+                                    case NumericUpDown numeric when decimal.TryParse(rawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var decimalValue):
+                                        numeric.Value = decimalValue;
+                                        break;
+                                    case TextBox text when !text.IsReadOnly:
+                                        text.Text = rawValue;
+                                        break;
+                                    default:
+                                        return "{\"ok\":false,\"error\":\"недопустимое значение или тип контрола\"}";
+                                }
+                            }
                             string folderOn = ctx.Request.QueryString["folder_on"] ?? "";
                             if (folderOn is "1" or "true") win.SetShowFolderNameForTest(true);
                             else if (folderOn is "0" or "false") win.SetShowFolderNameForTest(false);
@@ -621,6 +651,11 @@ public static class ApiServer
                     case "/api/app-settings":
                         Dispatcher.UIThread.Post(() => (_window as MainWindow)?.ShowSettingsForTest());
                         body = "{\"ok\":true}";
+                        break;
+
+                    // Сравнение фактической архитектуры двух окон настроек для приёмки P8.
+                    case "/api/settings-audit":
+                        body = Dispatcher.UIThread.Invoke(SettingsAuditJson);
                         break;
 
                     // Живая проверка «Дополнительные настройки → Квадраты»: открыть
@@ -740,6 +775,12 @@ public static class ApiServer
                     case "/api/tile":
                         body = Dispatcher.UIThread.Invoke(() =>
                             (_window as MainWindow)?.TileLookJson() ?? "{\"ok\":false}");
+                        break;
+
+                    // Фактическая рамка выбранной плитки: SiaThemeCard.IsSelected/.selected → FlAccentBrush, 2 px.
+                    case "/api/tile-selection":
+                        body = Dispatcher.UIThread.Invoke(() =>
+                            (_window as MainWindow)?.TileSelectionJson() ?? "{\"ok\":false}");
                         break;
 
                     // Диагностика перетаскивания: какая папка под точкой экрана.
@@ -885,7 +926,151 @@ public static class ApiServer
             var auxiliary = life.Windows.LastOrDefault(w => w.IsVisible && !ReferenceEquals(w, main));
             if (auxiliary is not null) return auxiliary;
         }
+        if (which is "tile" or "tile-settings" && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime tileLife)
+        {
+            var tile = tileLife.Windows.OfType<TileSettingsWindow>().LastOrDefault(w => w.IsVisible);
+            if (tile is not null) return tile;
+        }
+        if (which is "settings" or "app-settings" && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime settingsLife)
+        {
+            var settings = settingsLife.Windows.OfType<SiaSettingsWindow>().LastOrDefault(w => w.IsVisible);
+            if (settings is not null) return settings;
+        }
         return main;
+    }
+
+    /// Сравнение фактической архитектуры окон «Настройка клиента» и системных настроек.
+    /// Никакие значения пользователя здесь не возвращаются — только типы, классы, шрифты и геометрия.
+    private static string SettingsAuditJson()
+    {
+        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime life || _window is not Window main)
+            return "{\"ok\":false,\"error\":\"нет desktop lifetime\"}";
+        var system = life.Windows.OfType<SiaSettingsWindow>().LastOrDefault(w => w.IsVisible);
+        var sections = life.Windows.OfType<TileSettingsWindow>().LastOrDefault(w => w.IsVisible);
+        if (system is null && sections is null)
+            return "{\"ok\":false,\"error\":\"окна настроек не открыты\"}";
+        var sysAudit = AuditSettingsWindow(system, main);
+        var secAudit = AuditSettingsWindow(sections, main);
+        bool sameHeading = false, sameCard = false;
+        if (sysAudit is AuditSnapshot a && secAudit is AuditSnapshot b)
+        {
+            sameHeading = a.HeadingFontSize == b.HeadingFontSize && a.HeadingWeight == b.HeadingWeight && a.HeadingForeground == b.HeadingForeground;
+            sameCard = a.CardPadding.SequenceEqual(b.CardPadding) && a.CardMargin.SequenceEqual(b.CardMargin) && a.CardRadius == b.CardRadius
+                       && a.CardStrokeThickness == b.CardStrokeThickness && a.CardFill == b.CardFill && a.CardStroke == b.CardStroke;
+        }
+        return JsonSerializer.Serialize(new
+        {
+            ok = true,
+            both_open = system is not null && sections is not null,
+            owner = new { width = Math.Round(main.Bounds.Width, 2), height = Math.Round(main.Bounds.Height, 2) },
+            same_heading_style = sameHeading,
+            same_card_style = sameCard,
+            same_proportions = sysAudit is AuditSnapshot s0 && secAudit is AuditSnapshot s1
+                               && Math.Abs(s0.Width - s1.Width) < 0.05 && Math.Abs(s0.Height - s1.Height) < 0.05,
+            system = sysAudit is AuditSnapshot sr ? sr.Data : null,
+            sections = secAudit is AuditSnapshot tr ? tr.Data : null,
+        });
+    }
+
+    private sealed class AuditSnapshot
+    {
+        public object Data { get; init; } = new { };
+        public double HeadingFontSize { get; init; }
+        public string HeadingWeight { get; init; } = "";
+        public string HeadingForeground { get; init; } = "";
+        public double[] CardPadding { get; init; } = Array.Empty<double>();
+        public double[] CardMargin { get; init; } = Array.Empty<double>();
+        public double CardRadius { get; init; }
+        public double CardStrokeThickness { get; init; }
+        public string CardFill { get; init; } = "";
+        public string CardStroke { get; init; } = "";
+        public double Width { get; init; }
+        public double Height { get; init; }
+    }
+
+    private static AuditSnapshot? AuditSettingsWindow(Window? window, Window owner)
+    {
+        if (window is null) return null;
+        var cards = window.GetVisualDescendants().OfType<SiaThemeCard>().Where(c => c.Classes.Contains("card")).ToList();
+        var headings = window.GetVisualDescendants().OfType<TextBlock>()
+            .Where(t => t.IsEffectivelyVisible && t.Classes.Contains("cardTitle")).ToList();
+        var firstHeading = headings.FirstOrDefault();
+        var firstCard = cards.FirstOrDefault();
+        var scroll = (window as SiaFrameWindow)?.Body as ScrollViewer;
+        var scrollContent = scroll?.Content as Control;
+        var cardData = cards.Select(card =>
+        {
+            var heading = card.GetVisualDescendants().OfType<TextBlock>()
+                .FirstOrDefault(t => t.IsEffectivelyVisible && t.Classes.Contains("cardTitle"));
+            return new
+            {
+                title = heading?.Text ?? "",
+                heading_font = heading is null ? 0 : Math.Round(heading.FontSize, 2),
+                heading_classes = heading is null ? "" : string.Join(" ", heading.Classes),
+                width = Math.Round(card.Bounds.Width, 2),
+                height = Math.Round(card.Bounds.Height, 2),
+                padding = new[] { card.Padding.Left, card.Padding.Top, card.Padding.Right, card.Padding.Bottom },
+                margin = new[] { card.Margin.Left, card.Margin.Top, card.Margin.Right, card.Margin.Bottom },
+                radius = card.Radius.TopLeft,
+                stroke_thickness = card.StrokeThickness,
+                classes = string.Join(" ", card.Classes),
+            };
+        }).ToList();
+        object? rows = null;
+        if (window is SiaSectionsSettingsWindow sections)
+        {
+            rows = sections.OptionRows.Select(row =>
+            {
+                var control = sections.FindRowControl(row.Id);
+                return new
+                {
+                    id = row.Id,
+                    kind = row.Kind.ToString(),
+                    control = control?.GetType().Name ?? "",
+                    classes = control is StyledElement styled ? string.Join(" ", styled.Classes) : "",
+                    is_enabled = control?.IsEnabled ?? false,
+                };
+            }).ToList();
+        }
+        var padding = firstCard?.Padding ?? default;
+        var margin = firstCard?.Margin ?? default;
+        var data = new
+        {
+            type = window.GetType().Name,
+            base_type = window.GetType().BaseType?.Name ?? "",
+            visible = window.IsVisible,
+            width = Math.Round(window.Bounds.Width, 2),
+            height = Math.Round(window.Bounds.Height, 2),
+            owner_width = Math.Round(owner.Bounds.Width, 2),
+            owner_height = Math.Round(owner.Bounds.Height, 2),
+            ratio_width = Math.Round(window.Bounds.Width / Math.Max(1, owner.Bounds.Width), 4),
+            ratio_height = Math.Round(window.Bounds.Height / Math.Max(1, owner.Bounds.Height), 4),
+            body_is_scroll = scroll is not null,
+            scroll_content = scrollContent?.GetType().Name ?? "",
+            scroll_margin = scrollContent is null
+                ? Array.Empty<double>()
+                : new[] { scrollContent.Margin.Left, scrollContent.Margin.Top, scrollContent.Margin.Right, scrollContent.Margin.Bottom },
+            card_count = cards.Count,
+            cards = cardData,
+            heading_count = headings.Count,
+            all_headings_card_title = cards.Count > 0 && headings.Count >= cards.Count,
+            rows,
+        };
+        return new AuditSnapshot
+        {
+            Data = data,
+            HeadingFontSize = firstHeading?.FontSize ?? 0,
+            HeadingWeight = firstHeading?.FontWeight.ToString() ?? "",
+            HeadingForeground = firstHeading?.Foreground?.ToString() ?? "",
+            CardPadding = new[] { padding.Left, padding.Top, padding.Right, padding.Bottom },
+            CardMargin = new[] { margin.Left, margin.Top, margin.Right, margin.Bottom },
+            CardRadius = firstCard?.Radius.TopLeft ?? 0,
+            CardStrokeThickness = firstCard?.StrokeThickness ?? 0,
+            CardFill = firstCard?.Fill?.ToString() ?? "",
+            CardStroke = firstCard?.Stroke?.ToString() ?? "",
+            Width = window.Bounds.Width,
+            Height = window.Bounds.Height,
+        };
     }
 
     /// Где окно и его край на экране. Снимок экрана на ПК со масштабом DPI врёт,

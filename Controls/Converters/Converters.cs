@@ -34,35 +34,6 @@ public sealed class OnlineToBrushConverter : IValueConverter
         => throw new NotSupportedException();
 }
 
-/// Рамка выбранной плитки: цвет кнопок, иначе — цвет рамки карточек.
-public sealed class SelectedToBrushConverter : IValueConverter
-{
-    public static readonly SelectedToBrushConverter Instance = new();
-
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-    {
-        return new SolidColorBrush(Color.Parse(value is true ? SiaThemeRuntime.Current.Accent : SiaThemeRuntime.Current.Line));
-    }
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
-        => throw new NotSupportedException();
-}
-
-/// Толщина рамки: выбранная плитка — толще на 2.
-public sealed class SelectedToThicknessConverter : IValueConverter
-{
-    public static readonly SelectedToThicknessConverter Instance = new();
-
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-    {
-        var border = Math.Max(1, SiaThemeRuntime.Current.CardBorderThickness);
-        return new Thickness(value is true ? border + 2 : border);
-    }
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
-        => throw new NotSupportedException();
-}
-
 /// Байты снимка → картинка. Нет снимка — пусто (место под снимок всё равно есть).
 public sealed class BytesToImageConverter : IValueConverter
 {

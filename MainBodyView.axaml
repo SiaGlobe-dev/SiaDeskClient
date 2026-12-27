@@ -19,12 +19,11 @@
   <UserControl.DataTemplates>
     <!-- ПЛИТКА ПК: каноническая карточка ядра с HUD-уголками в VECTRA-9/QUBIT-11. -->
     <DataTemplate DataType="vm:DeviceItemViewModel">
-      <controls:SiaThemeCard Classes="card tile" Classes.selected="{Binding IsSelected}"
+      <controls:SiaThemeCard Classes="card tile" IsSelected="{Binding IsSelected}"
                     Margin="{Binding CardOuterMargin}"
                     Padding="{Binding CardInnerPadding}"
                     Width="{Binding CardWidth}"
                     MinHeight="{Binding CardMinHeight}"
-                    Stroke="{DynamicResource FlBorderBrush}" StrokeThickness="1"
                     beh:TileDragBehavior.IsSource="True"
                     beh:DoubleTapBehavior.Command="{Binding OpenCommand}">
         <Grid RowDefinitions="Auto,Auto,*,Auto">
@@ -111,9 +110,6 @@
             </StackPanel>
           </StackPanel>
 
-          <Border Grid.Row="0" Grid.RowSpan="4" IsVisible="{Binding IsSelected}" IsHitTestVisible="False"
-                  BorderBrush="{DynamicResource FlAccentBrush}" BorderThickness="1"
-                  CornerRadius="{DynamicResource FlCardRadius}" Margin="3" Opacity="0.38"/>
         </Grid>
       </controls:SiaThemeCard>
     </DataTemplate>
@@ -239,13 +235,9 @@
               </ItemsControl.ItemsPanel>
               <ItemsControl.DataTemplates>
                 <DataTemplate DataType="vm:DeviceItemViewModel">
-                  <Border Margin="0,0,0,6"
+                  <controls:SiaThemeCard Margin="0,0,0,6"
                           Padding="{Binding CardInnerPadding}"
-                          CornerRadius="{DynamicResource FlCardRadius}"
-                          Background="{DynamicResource FlPanelBrush}"
-                          BorderBrush="{DynamicResource FlBorderBrush}"
-                          BorderThickness="{DynamicResource FlCardThickness}"
-                          Classes="tile" Classes.selected="{Binding IsSelected}"
+                          Classes="card tile" IsSelected="{Binding IsSelected}"
                           beh:TileDragBehavior.IsSource="True"
                           beh:DoubleTapBehavior.Command="{Binding OpenCommand}">
                     <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" VerticalAlignment="Center">
@@ -309,12 +301,8 @@
                         <kit:SiaIcon IconId="ICON-002" IconSize="24" ColorKey="FlTextBrush"
                                      Width="{Binding ActionGlyph}" Height="{Binding ActionGlyph}"/>
                       </Button>
-                      <Border Grid.ColumnSpan="7" IsVisible="{Binding IsSelected}" IsHitTestVisible="False"
-                              BorderBrush="{DynamicResource FlAccentBrush}"
-                              BorderThickness="{DynamicResource FlCardSelectedThickness}"
-                              CornerRadius="{DynamicResource FlCardRadius}" Margin="1"/>
                     </Grid>
-                  </Border>
+                  </controls:SiaThemeCard>
                 </DataTemplate>
               </ItemsControl.DataTemplates>
             </ItemsControl>

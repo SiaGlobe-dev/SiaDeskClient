@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SiaDeskClient.Controls.Behaviors;
@@ -16,6 +17,7 @@ using SiaDeskClient.ViewModels;
 using SiaGlobe.UI.Kit;
 using SiaGlobe.UI.Kit.Controls;
 using SiaGlobe.UI.Kit.Icons;
+using SiaGlobe.UI.Kit.Theming;
 using SiaGlobe.UI.Kit.Windows;
 
 namespace SiaDeskClient;
@@ -340,5 +342,40 @@ public sealed class MainWindow : SiaShellWindow
                ",\"border\":" + tile.StrokeThickness.ToString("0.##",
                    System.Globalization.CultureInfo.InvariantCulture) +
                ",\"hud\":" + (tile.HudMode ? "true" : "false") + "}";
+    }
+
+    /// <summary>
+    /// Фактическое выделение видимых плиток (без имён/адресов): привязка DeviceItemViewModel.IsSelected →
+    /// SiaThemeCard.IsSelected → класс .selected → Stroke/StrokeThickness из стилей ядра.
+    /// </summary>
+    public string TileSelectionJson()
+    {
+        var theme = SiaThemeRuntime.Current;
+        var cards = this.GetVisualDescendants().OfType<SiaThemeCard>()
+            .Where(card => card.IsEffectivelyVisible && card.DataContext is DeviceItemViewModel)
+            .ToList();
+        static string Hex(IBrush? brush) => brush is ISolidColorBrush solid ? solid.Color.ToString() : brush?.ToString() ?? "";
+        return JsonSerializer.Serialize(new
+        {
+            ok = cards.Count > 0,
+            theme = theme.Id,
+            hud = theme.IsHud,
+            accent = theme.Accent,
+            expected_stroke_thickness = 2.0,
+            list_mode = _vm.IsListMode,
+            total = cards.Count,
+            selected_count = cards.Count(card => card.IsSelected),
+            cards = cards.Select(card => new
+            {
+                selected = card.IsSelected,
+                viewmodel_selected = card.DataContext is DeviceItemViewModel device && device.IsSelected,
+                class_selected = card.Classes.Contains("selected"),
+                stroke = Hex(card.Stroke),
+                stroke_thickness = card.StrokeThickness,
+                fill = Hex(card.Fill),
+                hud = card.HudMode,
+                radius = card.Radius.TopLeft,
+            }).ToList(),
+        });
     }
 }
