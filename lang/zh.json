@@ -515,6 +515,8 @@
     "settings.stream_window.grid_presets.coarse.name": "细网格 48 × 32",
     "settings.stream_window.grid_presets.coarse.hint": "快速网络：方块更多（1536 个），能最精确地传递细微变化；但流量和负载更高。",
     "stage2.wait_timeout_fmt": "粘贴等待已结束：{0} 秒已到——此后粘贴不会再启动传输。",
-    "stage2.wait_closed": "已手动关闭粘贴等待——此后粘贴不会再启动传输。"
+    "stage2.wait_closed": "已手动关闭粘贴等待——此后粘贴不会再启动传输。",
+    "settings.ipc_status_fmt": "● \\\\.\\pipe\\{0} · 监听中 · 命令：{1}",
+    "settings.font_roles_fmt": "正文 {0} · 说明 {1} · 卡片 {2} · 标题 {3} px"
   }
 }

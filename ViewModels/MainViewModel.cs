@@ -211,17 +211,19 @@ public sealed class MainViewModel : ViewModelBase
         private set => Set(ref _title, value);
     }
 
-    /// Масштаб кита: на него умножаются все размеры формы.
-    public double Scale => _ui.Scale;
+    /// FontSize больше не масштабирует геометрию: он задаёт только роли шрифта.
+    /// Всю геометрию и видимый кегль отдельно масштабирует Zoom через LayoutTransform.
+    public double Scale => 1.0;
 
     public double FolderColumnWidth => Math.Round(300 * Scale);
     public double TileWidth => Math.Round(TileSettings.Width * Scale);
 
-    public int NameFontSize => Math.Max(20, _ui.FontSize);
+    public double FooterFontSize => UiTypography.Secondary;
+    public double NameFontSize => UiTypography.Body;
     public double FolderFontSize => NameFontSize;
 
     /// Заголовок раздела — единственный крупный текст: остальное одного размера.
-    public double TitleFontSize => Math.Max(20, Math.Round(22 * Scale));
+    public double TitleFontSize => UiTypography.CardTitle;
 
     /// Заголовок окна: при маске номер клиента показываем частично.
     private void RefreshTitle()
@@ -233,11 +235,11 @@ public sealed class MainViewModel : ViewModelBase
     }
 
     // Шрифт один на всю форму: папки, плитки, адреса, порты, подписи — из «Оформления».
-    public double AddressFontSize => NameFontSize;
-    public double PortFontSize => NameFontSize;
-    public double FolderLabelFontSize => NameFontSize;
-    public double WarningFontSize => NameFontSize;
-    public double NoteFontSize => NameFontSize;
+    public double AddressFontSize => UiTypography.Secondary;
+    public double PortFontSize => UiTypography.Secondary;
+    public double FolderLabelFontSize => UiTypography.Secondary;
+    public double WarningFontSize => UiTypography.Body;
+    public double NoteFontSize => UiTypography.Secondary;
 
     public double Zoom => _ui.Zoom;
 
@@ -675,6 +677,7 @@ public sealed class MainViewModel : ViewModelBase
         Raise(nameof(TileWidth));
         Raise(nameof(TileMinHeight));
         Raise(nameof(NameFontSize));
+        Raise(nameof(FooterFontSize));
         Raise(nameof(FolderFontSize));
         Raise(nameof(TitleFontSize));
         Raise(nameof(AddressFontSize));

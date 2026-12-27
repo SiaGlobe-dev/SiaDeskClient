@@ -515,6 +515,8 @@
     "settings.stream_window.grid_presets.coarse.name": "Fine grid 48 × 32",
     "settings.stream_window.grid_presets.coarse.hint": "Fast internet: more squares (1536) for the most precise capture of small changes; higher traffic and load.",
     "stage2.wait_timeout_fmt": "Paste waiting ended: {0} seconds elapsed — pasting will no longer start a transfer.",
-    "stage2.wait_closed": "Paste waiting was closed manually — pasting will no longer start a transfer."
+    "stage2.wait_closed": "Paste waiting was closed manually — pasting will no longer start a transfer.",
+    "settings.ipc_status_fmt": "● \\\\.\\pipe\\{0} · listening · commands: {1}",
+    "settings.font_roles_fmt": "Body {0} · captions {1} · cards {2} · title {3} px"
   }
 }

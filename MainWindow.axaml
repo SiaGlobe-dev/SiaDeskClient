@@ -576,34 +576,32 @@
           </LayoutTransformControl>
         </Grid>
 
-        <!-- Канонический подвал Стандарта №2: порядок частей, ссылки и индикатор канала. -->
-        <Border Grid.Row="3" Background="{DynamicResource FlPanelBrush}"
-                BorderBrush="{DynamicResource FlLineBrush}" BorderThickness="0,1,0,0" Padding="18,7">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <!-- Канон SiaBlank: авторство строго по центру, справа только полужирная версия;
+             IPC-статус перенесён в карточку «О программе и разработчик» настроек. -->
+        <Border Grid.Row="3" MinHeight="38" Background="{DynamicResource FlHeaderBrush}"
+                BorderBrush="{DynamicResource FlLineBrush}" BorderThickness="0,1,0,0" Padding="16,6">
+          <Grid ColumnDefinitions="*,Auto,*" VerticalAlignment="Center">
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
               <TextBlock Text="{Binding Loc[footer.brand], RelativeSource={RelativeSource AncestorType=Window}}"
-                         FontSize="13" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
-              <TextBlock Text="·" FontSize="13" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
+                         FontFamily="Segoe UI" FontSize="{Binding FooterFontSize}" TextAlignment="Center" FontWeight="Bold"
+                         Foreground="{DynamicResource FlHeaderTextBrush}" VerticalAlignment="Center"/>
+              <TextBlock Text="·" FontFamily="Segoe UI" FontSize="{Binding FooterFontSize}" TextAlignment="Center" Foreground="{DynamicResource FlHeaderTextBrush}" VerticalAlignment="Center"/>
               <Button Classes="footerLink" Click="OnOpenSiteClick" VerticalAlignment="Center"
+                      FontFamily="Segoe UI" FontSize="{Binding FooterFontSize}" HorizontalContentAlignment="Center"
                       Content="{Binding Loc[footer.website], RelativeSource={RelativeSource AncestorType=Window}}"/>
-              <TextBlock Text="·" FontSize="13" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
+              <TextBlock Text="·" FontFamily="Segoe UI" FontSize="{Binding FooterFontSize}" TextAlignment="Center" Foreground="{DynamicResource FlHeaderTextBrush}" VerticalAlignment="Center"/>
               <TextBlock Text="{Binding Loc[footer.developer], RelativeSource={RelativeSource AncestorType=Window}}"
-                         FontSize="13" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
-              <TextBlock Text="·" FontSize="13" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
-              <Button Classes="footerLink" Content="https://vk.ru/siaplc" Click="OnOpenAuthorClick" VerticalAlignment="Center"/>
-              <TextBlock Text="·" FontSize="13" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
+                         FontFamily="Segoe UI" FontSize="{Binding FooterFontSize}" TextAlignment="Center" Foreground="{DynamicResource FlHeaderTextBrush}" VerticalAlignment="Center"/>
+              <TextBlock Text="·" FontFamily="Segoe UI" FontSize="{Binding FooterFontSize}" TextAlignment="Center" Foreground="{DynamicResource FlHeaderTextBrush}" VerticalAlignment="Center"/>
+              <Button Classes="footerLink" Content="https://vk.ru" Click="OnOpenAuthorClick" VerticalAlignment="Center"
+                      FontFamily="Segoe UI" FontSize="{Binding FooterFontSize}" HorizontalContentAlignment="Center"/>
+              <TextBlock Text="·" FontFamily="Segoe UI" FontSize="{Binding FooterFontSize}" TextAlignment="Center" Foreground="{DynamicResource FlHeaderTextBrush}" VerticalAlignment="Center"/>
               <TextBlock Text="{Binding Loc[footer.license], RelativeSource={RelativeSource AncestorType=Window}}"
-                         FontSize="13" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
+                         FontFamily="Segoe UI" FontSize="{Binding FooterFontSize}" TextAlignment="Center" Foreground="{DynamicResource FlHeaderTextBrush}" VerticalAlignment="Center"/>
             </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <Ellipse Width="7" Height="7" Fill="{DynamicResource FlAccentBrush}" VerticalAlignment="Center"/>
-                <TextBlock Text="\\.\pipe\sia.deskclient" FontFamily="{DynamicResource FlMonoFont}"
-                           FontSize="13" Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
-              </StackPanel>
-              <TextBlock x:Name="FooterVersion" FontSize="13" FontWeight="SemiBold"
-                         Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"/>
-            </StackPanel>
+            <TextBlock x:Name="FooterVersion" Grid.Column="2" FontFamily="Segoe UI" FontSize="{Binding FooterFontSize}" FontWeight="Bold"
+                       TextAlignment="Center" Foreground="{DynamicResource FlHeaderTextBrush}"
+                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
           </Grid>
         </Border>
       </Grid>

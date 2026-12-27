@@ -33,6 +33,9 @@ public static class ApiServer
 {
     private static int _port = 48950;
     private static string _token = "";
+    private static int _commandCount;
+    /// <summary>Счётчик фактически обработанных авторизованных локальных IPC-запросов.</summary>
+    public static int CommandCount => Volatile.Read(ref _commandCount);
     /// Окно и его ViewModel приходят при старте: API не держит статики окна.
     private static Window? _window;
     private static MainViewModel? _vm;
@@ -230,6 +233,7 @@ public static class ApiServer
                     continue;
                 }
 
+                Interlocked.Increment(ref _commandCount);
                 string body;
 
                 switch (path)

@@ -286,7 +286,7 @@ public partial class MainWindow : Window
 
     private static void OnOpenSiteClick(object? sender, RoutedEventArgs e) => OpenUrl("https://siaplc.ru");
 
-    private static void OnOpenAuthorClick(object? sender, RoutedEventArgs e) => OpenUrl("https://vk.ru/siaplc");
+    private static void OnOpenAuthorClick(object? sender, RoutedEventArgs e) => OpenUrl("https://vk.ru");
 
     private static void OpenUrl(string url)
     {
