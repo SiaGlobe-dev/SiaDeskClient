@@ -275,7 +275,7 @@
                       ToolTip.Tip="{Binding Loc[theme.kiber_tip], RelativeSource={RelativeSource AncestorType=Window}}"/>
             </StackPanel>
 
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,6,0"
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0"
                         HorizontalAlignment="Right" VerticalAlignment="Center">
               <Button x:Name="MaskButton" Classes="headerIcon maskToggle"
                       Click="OnMaskClick" VerticalAlignment="Center" Margin="0,0,4,0">
