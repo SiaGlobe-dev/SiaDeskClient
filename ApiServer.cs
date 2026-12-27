@@ -598,6 +598,26 @@ public static class ApiServer
                         body = "{\"ok\":true}";
                         break;
 
+                    // Живая диагностика «Настройки клиента → Плитки → Содержимое плитки»:
+                    // ?tab=1 выбирает раздел, ?folder_on=1|0 двигает штатный ToggleSwitch.sia.
+                    case "/api/tile-settings/state":
+                        body = Dispatcher.UIThread.Invoke(() =>
+                        {
+                            if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime tileLife)
+                                return "{\"ok\":false,\"error\":\"нет desktop lifetime\"}";
+                            TileSettingsWindow? win = tileLife.Windows.OfType<TileSettingsWindow>().LastOrDefault(w => w.IsVisible);
+                            if (win is null) return "{\"ok\":false,\"error\":\"Настройка клиента не открыта\"}";
+                            if (int.TryParse(ctx.Request.QueryString["tab"], out int tab)) win.SelectTabForTest(tab);
+                            if (double.TryParse(ctx.Request.QueryString["scroll"], NumberStyles.Float,
+                                    CultureInfo.InvariantCulture, out var tileScroll))
+                                win.SetScrollForTest(tileScroll);
+                            string folderOn = ctx.Request.QueryString["folder_on"] ?? "";
+                            if (folderOn is "1" or "true") win.SetShowFolderNameForTest(true);
+                            else if (folderOn is "0" or "false") win.SetShowFolderNameForTest(false);
+                            return win.TileSettingsStateJson();
+                        });
+                        break;
+
                     case "/api/app-settings":
                         Dispatcher.UIThread.Post(() => (_window as MainWindow)?.ShowSettingsForTest());
                         body = "{\"ok\":true}";

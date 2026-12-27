@@ -578,7 +578,7 @@ public sealed class MainViewModel : ViewModelBase
         WarningText = F("main.status.shot_saved", device.Name);
     }
 
-    /// Тумблер «Папка на плитке»: значение приходит из книги, запись — сразу.
+    /// Команда/совместимость «Папки на плитке»; штатный переключатель — в «Настройке клиента → Плитки».
     private void ToggleShowFolderName() => ShowFolderName = !ShowFolderName;
 
     /// Поменяли ширину или отступ плиток — пересчитываем карточки без перезапуска.

@@ -2,13 +2,17 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using SiaDeskClient.Ui;
+using SiaDeskClient.ViewModels;
 using SiaGlobe.UI.Kit;
 using SiaGlobe.UI.Kit.Controls;
 using SiaGlobe.UI.Kit.Windows;
@@ -30,6 +34,10 @@ public sealed class TileSettingsWindow : SiaFrameWindow
     private readonly List<Action> _languageBindings = new();
     private readonly ToggleSwitch _showPort;
     private readonly ToggleSwitch _showButtons;
+    private readonly ToggleSwitch _showFolderName;
+    private ScrollViewer[] _pages = Array.Empty<ScrollViewer>();
+    private Action<int>? _selectTab;
+    private int _selectedTab;
     private bool _closed;
 
     public TileSettingsWindow()
@@ -138,6 +146,27 @@ public sealed class TileSettingsWindow : SiaFrameWindow
             TileSettings.Changed?.Invoke();
         };
 
+        // «Папка на плитке» — третий крупный переключатель карточки «Содержимое плитки».
+        // Каноническое значение живёт в MainViewModel.ShowFolderName (книга подключений),
+        // TileSettings.ShowFolderName — его зеркало для плиток; запись идёт через тот же сеттер.
+        var main = Program.Services?.GetService(typeof(MainViewModel)) as MainViewModel;
+        _showFolderName = Check("settings.tile_window.tiles.show_folder", main?.ShowFolderName ?? TileSettings.ShowFolderName);
+        _showFolderName.IsCheckedChanged += (_, _) =>
+        {
+            bool on = _showFolderName.IsChecked == true;
+            if (main is not null)
+            {
+                main.ShowFolderName = on;
+                TileSettings.ShowFolderName = main.ShowFolderName;
+            }
+            else
+            {
+                TileSettings.ShowFolderName = on;
+                TileSettings.Changed?.Invoke();
+            }
+            RefreshPreview();
+        };
+
         var mask = Check("settings.tile_window.tiles.mask", TileSettings.Mask);
         mask.Margin = new Thickness(0, 2, 0, 2);
 
@@ -233,7 +262,8 @@ public sealed class TileSettingsWindow : SiaFrameWindow
             Card(
                 Text("settings.tile_window.tiles.content_heading", 16, bold: true),
                 _showPort,
-                _showButtons),
+                _showButtons,
+                _showFolderName),
             Card(
                 Text("settings.tile_window.tiles.privacy_heading", 16, bold: true),
                 mask,
@@ -265,7 +295,8 @@ public sealed class TileSettingsWindow : SiaFrameWindow
                 Text("settings.tile_window.link.note2", 14, muted: true)));
 
         // ---------- Общий каркас SiaBlank ----------
-        var pages = new Control[] { clientPage, tilesPage, linkPage };
+        var pages = new[] { clientPage, tilesPage, linkPage };
+        _pages = pages;
         var navButtons = new[]
         {
             NavButton("settings.tile_window.nav.client"),
@@ -275,12 +306,14 @@ public sealed class TileSettingsWindow : SiaFrameWindow
 
         void SelectTab(int index)
         {
+            _selectedTab = index;
             for (var i = 0; i < pages.Length; i++)
             {
                 pages[i].IsVisible = i == index;
                 SetPrimary(navButtons[i], i == index);
             }
         }
+        _selectTab = SelectTab;
 
         for (var i = 0; i < navButtons.Length; i++)
         {
@@ -308,22 +341,11 @@ public sealed class TileSettingsWindow : SiaFrameWindow
         contentGrid.Children.Add(navCard);
         contentGrid.Children.Add(pageHost);
 
-        var done = TextButton("settings.tile_window.done", true);
-        done.HorizontalAlignment = HorizontalAlignment.Right;
-        done.MinWidth = 110;
-        done.Margin = new Thickness(16, 0, 0, 0);
-        done.Click += (_, _) => Close();
-
-        var topBar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         var intro = Column(4,
             Text("settings.tile_window.heading", 16, bold: true).Accent(),
             Text("settings.tile_window.lead", 14, muted: true));
         intro.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(intro, 0);
-        Grid.SetColumn(done, 1);
-        done.VerticalAlignment = VerticalAlignment.Center;
-        topBar.Children.Add(intro);
-        topBar.Children.Add(done);
+        var topBar = intro;
 
         var root = new Grid
         {
@@ -342,6 +364,57 @@ public sealed class TileSettingsWindow : SiaFrameWindow
             Localizer.Instance.PropertyChanged -= OnLocalizerChanged;
         };
         Localizer.Instance.PropertyChanged += OnLocalizerChanged;
+    }
+
+    // Живая диагностика без мышки: выбрать раздел, переключить штатный ToggleSwitch.sia
+    // (через его IsCheckedChanged) и прочитать фактическое состояние/предпросмотр/плитки.
+    public void SelectTabForTest(int index) => _selectTab?.Invoke(Math.Clamp(index, 0, 2));
+    public void SetShowFolderNameForTest(bool on) => _showFolderName.IsChecked = on;
+
+    /// Локальная диагностика: прокрутить выбранную страницу до карточки содержимого.
+    public void SetScrollForTest(double y)
+    {
+        var page = _pages[_selectedTab];
+        var max = Math.Max(0, page.Extent.Height - page.Viewport.Height);
+        page.Offset = new Vector(0, Math.Clamp(y, 0, max));
+    }
+
+    public string TileSettingsStateJson()
+    {
+        var main = Program.Services?.GetService(typeof(MainViewModel)) as MainViewModel;
+        var devices = main?.Tiles.OfType<DeviceItemViewModel>().ToList() ?? new List<DeviceItemViewModel>();
+        var preview = _previewHost.Content as Border;
+        bool previewFolder = preview?.GetVisualDescendants().OfType<TextBlock>()
+            .Any(block => string.Equals(block.Text, Loc["settings.tile_window.tiles.preview_folder"], StringComparison.Ordinal)) == true;
+        var contentToggles = new[] { _showPort, _showButtons, _showFolderName };
+        var labels = contentToggles
+            .Select(t => t.Content is TextBlock block ? block.Text ?? "" : t.Content?.ToString() ?? "")
+            .ToList();
+        bool donePresent = this.GetVisualDescendants().OfType<Button>()
+            .Any(button => string.Equals(button.Content?.ToString(), Loc["settings.tile_window.done"], StringComparison.Ordinal)
+                        || string.Equals(button.Content?.ToString(), "Готово", StringComparison.Ordinal));
+        return JsonSerializer.Serialize(new
+        {
+            ok = true,
+            language = Localizer.Instance.Language,
+            selected_tab = _selectedTab,
+            show_folder_name = main?.ShowFolderName ?? TileSettings.ShowFolderName,
+            tile_settings_mirror = TileSettings.ShowFolderName,
+            toggle_on = _showFolderName.IsChecked == true,
+            toggle_is_sia = _showFolderName.Classes.Contains("sia"),
+            toggle_label = _showFolderName.Content is TextBlock label ? label.Text ?? "" : "",
+            on_label = _showFolderName.OnContent?.ToString() ?? "",
+            off_label = _showFolderName.OffContent?.ToString() ?? "",
+            content_card_toggles = labels,
+            content_card_toggle_styles = contentToggles.Select(t => t.Classes.Contains("sia")).ToList(),
+            scroll_y = _pages[_selectedTab].Offset.Y,
+            scroll_max = Math.Max(0, _pages[_selectedTab].Extent.Height - _pages[_selectedTab].Viewport.Height),
+            preview_has_folder = previewFolder,
+            done_button_present = donePresent,
+            main_tiles = devices.Count,
+            main_tiles_with_folder = devices.Count(device => device.ShowFolderBand),
+            main_show_folder_name = main?.ShowFolderName ?? false,
+        });
     }
 
     /// Язык меняется без пересоздания полей: введённые и выбранные значения остаются на месте.
@@ -410,23 +483,6 @@ public sealed class TileSettingsWindow : SiaFrameWindow
         };
         button.Ghost();
         button.Content = Loc[key];
-        _languageBindings.Add(() => button.Content = Loc[key]);
-        return button;
-    }
-
-    private Button TextButton(string key, bool primary)
-    {
-        var button = new Button
-        {
-            Content = Loc[key],
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Center,
-            Padding = new Thickness(18, 9),
-            FontSize = 15,
-            FontWeight = FontWeight.SemiBold
-        };
-        if (primary) button.Primary();
-        else button.Ghost();
         _languageBindings.Add(() => button.Content = Loc[key]);
         return button;
     }
@@ -578,6 +634,21 @@ public sealed class TileSettingsWindow : SiaFrameWindow
         };
         dot.Themed(Avalonia.Controls.Shapes.Shape.FillProperty, "FlGreenBrush");
         stack.Children.Add(new Grid { Height = 22, Children = { dot } });
+
+        if (TileSettings.ShowFolderName)
+        {
+            // Та же логика, что и на карточках главного экрана: имя папки над именем ПК,
+            // приглушённым токеном темы; при выключенной опции строка не занимает места.
+            stack.Children.Add(new TextBlock
+            {
+                Text = Localizer.Instance["settings.tile_window.tiles.preview_folder"],
+                FontSize = 14,
+                FontWeight = FontWeight.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(0, 0, 0, -4)
+            }.Muted());
+        }
 
         stack.Children.Add(Band(
             Localizer.Instance["settings.tile_window.tiles.preview_name"],
