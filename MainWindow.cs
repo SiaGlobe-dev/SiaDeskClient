@@ -39,6 +39,7 @@ public sealed class MainWindow : SiaShellWindow
     private bool _reallyExit;
 
     public Localizer Loc => Localizer.Instance;
+    public ScrollViewer? BodyScrollViewer => _body.TilesScrollViewer;
 
     public MainWindow()
         : this(Program.Services?.GetService(typeof(MainViewModel)) as MainViewModel

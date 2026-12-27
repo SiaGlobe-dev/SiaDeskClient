@@ -1,5 +1,7 @@
 # SiaDeskClient — архитектура (MVVM)
 
+> **Актуальность.** Разделы о локальной оболочке `Ui/StandardWindow`, `Ui/SiaBlankStyles`, локальных `themes/` и собственной шапке — исторический срез до миграции. Действующая оболочка с 0.1.449–0.1.452: `SiaGlobe.UI.Kit` (`SiaShellWindow`/`SiaFrameWindow`/`SiaSettingsWindow`/`SiaSectionsSettingsWindow`), встроенный `ui.manifest.json`, актуальные детали — в [README.md](README.md).
+
 > Актуальная UI-архитектура: `README.md` (SiaGlobe.UI.Kit, `ui.manifest.json`, `SiaShellWindow`/`SiaFrameWindow`, `SiaSettingsWindow`/`SiaSectionsSettingsWindow`, `SiaThemeCard.IsSelected`, `SiaUiRuntime`). Разделы ниже с прежними локальными оболочками оставлены как исторический контекст предметной логики.
 
 Клиент удалённого рабочего стола SiaDesk. Программа разделена на слои так, чтобы логику

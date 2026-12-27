@@ -29,6 +29,7 @@ public sealed partial class MainBodyView : UserControl
 
     public Localizer Loc => Localizer.Instance;
     public event Action? NetworkScannerRequested;
+    public ScrollViewer? TilesScrollViewer => this.FindControl<ScrollViewer>("TilesScroll");
 
     public MainBodyView(MainViewModel vm, SiaUiRuntime runtime)
     {

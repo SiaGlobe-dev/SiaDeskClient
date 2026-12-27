@@ -304,7 +304,9 @@ public static class ApiServer
                         {
                             ScrollViewer? sv = target == "settings"
                                 ? mw?.CurrentSettingsWindow?.SettingsScrollViewer
-                                : mw?.RootScrollViewer;
+                                : target == "body"
+                                    ? mw?.BodyScrollViewer
+                                    : mw?.RootScrollViewer;
                             if (sv is null) return "{\"ok\":false,\"error\":\"scroll target unavailable\"}";
                             double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
                             double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);

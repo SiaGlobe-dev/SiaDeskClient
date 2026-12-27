@@ -41,7 +41,9 @@
               CornerRadius="{DynamicResource FlCardRadius}"
               Padding="28" HorizontalAlignment="Center" VerticalAlignment="Center">
         <StackPanel Spacing="16" HorizontalAlignment="Center">
-          <ProgressBar IsIndeterminate="True" Height="6" Width="320"
+          <ProgressBar IsIndeterminate="{Binding IsConnecting}"
+                       IsVisible="{Binding IsConnecting}"
+                       Height="6" Width="320"
                        HorizontalAlignment="Center"
                        Foreground="{DynamicResource FlAccentBrush}"
                        Background="{DynamicResource FlPanelAltBrush}"
