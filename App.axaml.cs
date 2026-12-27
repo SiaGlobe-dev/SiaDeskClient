@@ -1,13 +1,19 @@
 /* MIT License · Copyright (c) 2026 Elena Me · SiaPLC-AiStudio (SiaGlobe, SiaPLC) · Source: https://siaplc.ru · MANIFEST-CODE-MIT */
 using System;
 using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using SiaDeskClient.ViewModels;
 using SiaDeskClient.Ui;
+using SiaGlobe.UI.Kit;
+using SiaGlobe.UI.Kit.Composition;
 
 namespace SiaDeskClient;
 
@@ -18,11 +24,8 @@ public partial class App : Application
     {
         AvaloniaXamlLoader.Load(this);
 
-        // Фундамент Стандартов №1–№2 и SiaBlank: темы и три языка из ресурсов рядом с exe.
-        ThemeManager.Initialize(Path.Combine(AppContext.BaseDirectory, "themes"));
+        // Словарь прикладных строк; тема, шрифт и язык применяются runtime ядра.
         Localizer.Instance.Initialize(Path.Combine(AppContext.BaseDirectory, "lang"));
-        ThemeManager.Apply(UiPreferences.ReadString("ui_theme", "luma-1"), persist: false);
-        Localizer.Instance.SetLanguage(UiPreferences.ReadString("ui_language", "ru"), persist: false);
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -36,8 +39,25 @@ public partial class App : Application
                 // станет в ShowWindow — когда ярлык, трей или API действительно попросят.
                 desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
+                string baseDir = AppContext.BaseDirectory;
+                string statePath = Path.Combine(baseDir, "ui.json");
+                bool wasCanonical = ClientUiMigration.IsCanonicalState(statePath);
+                Assembly assembly = Assembly.GetExecutingAssembly();
+                string manifestResource = assembly.GetManifestResourceNames()
+                    .Single(name => name.EndsWith("ui.manifest.json", StringComparison.Ordinal));
+                string manifestJson;
+                using (Stream manifest = assembly.GetManifestResourceStream(manifestResource)
+                                        ?? throw new InvalidOperationException("ui.manifest.json не встроен в SiaDeskClient"))
+                using (var reader = new StreamReader(manifest, Encoding.UTF8))
+                    manifestJson = reader.ReadToEnd();
+                var descriptor = SiaManifestLoader.Load(manifestJson);
+                var host = new ClientProgramHost();
+                SiaUiRuntime runtime = SiaUiBootstrap.Use(descriptor, host, statePath, Path.Combine(baseDir, "config.json"));
+                ClientUiMigration.Apply(runtime, wasCanonical);
+                runtime.ApplyToApplication();
+
                 var vm = Program.Services!.GetRequiredService<MainViewModel>();
-                var window = new MainWindow(vm);
+                var window = new MainWindow(vm, runtime);
 
                 // --tiles: сразу открыть настройку плиток (проверка и снимки).
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), "--tiles") >= 0)
@@ -65,7 +85,7 @@ public partial class App : Application
                         () => window.ShowSettingsForTest(),
                         Avalonia.Threading.DispatcherPriority.Loaded);
                 }
-                else if (!SiaSettingsKit.SettingsKit.Current.StartInTray)
+                else if (!runtime.State.StartInTray)
                 {
                     // Галочка «Запускать свёрнуто в трей» выключена — показываем сразу.
                     window.ShowWindow();

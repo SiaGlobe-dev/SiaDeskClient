@@ -10,6 +10,8 @@ using Avalonia.Threading;
 using SiaDeskClient.Models;
 using SiaDeskClient.Services;
 using SiaDeskClient.Ui;
+using SiaGlobe.UI.Kit.Settings;
+using SiaGlobe.UI.Kit.Theming;
 
 namespace SiaDeskClient.ViewModels;
 
@@ -21,7 +23,7 @@ public sealed class MainViewModel : ViewModelBase
     private readonly ISecretStore _secrets;
     private readonly IHealthService _health;
     private readonly IIpService _ip;
-    private readonly IUiSettingsService _ui;
+    private readonly ISiaUiSettingsService _ui;
     private readonly IDialogService _dialogs;
     private readonly IScreenService _screen;
 
@@ -45,7 +47,7 @@ public sealed class MainViewModel : ViewModelBase
         ISecretStore secrets,
         IHealthService health,
         IIpService ip,
-        IUiSettingsService ui,
+        ISiaUiSettingsService ui,
         IDialogService dialogs,
         IScreenService screen,
         ILogger log)
@@ -218,12 +220,12 @@ public sealed class MainViewModel : ViewModelBase
     public double FolderColumnWidth => Math.Round(300 * Scale);
     public double TileWidth => Math.Round(TileSettings.Width * Scale);
 
-    public double FooterFontSize => UiTypography.Secondary;
-    public double NameFontSize => UiTypography.Body;
+    public double FooterFontSize => SiaFontRoles.Secondary(_ui.FontSize);
+    public double NameFontSize => SiaFontRoles.Body(_ui.FontSize);
     public double FolderFontSize => NameFontSize;
 
     /// Заголовок раздела — единственный крупный текст: остальное одного размера.
-    public double TitleFontSize => UiTypography.CardTitle;
+    public double TitleFontSize => SiaFontRoles.CardTitle(_ui.FontSize);
 
     /// Заголовок окна: при маске номер клиента показываем частично.
     private void RefreshTitle()
@@ -235,11 +237,11 @@ public sealed class MainViewModel : ViewModelBase
     }
 
     // Шрифт один на всю форму: папки, плитки, адреса, порты, подписи — из «Оформления».
-    public double AddressFontSize => UiTypography.Secondary;
-    public double PortFontSize => UiTypography.Secondary;
-    public double FolderLabelFontSize => UiTypography.Secondary;
-    public double WarningFontSize => UiTypography.Body;
-    public double NoteFontSize => UiTypography.Secondary;
+    public double AddressFontSize => SiaFontRoles.Secondary(_ui.FontSize);
+    public double PortFontSize => SiaFontRoles.Secondary(_ui.FontSize);
+    public double FolderLabelFontSize => SiaFontRoles.Secondary(_ui.FontSize);
+    public double WarningFontSize => SiaFontRoles.Body(_ui.FontSize);
+    public double NoteFontSize => SiaFontRoles.Secondary(_ui.FontSize);
 
     public double Zoom => _ui.Zoom;
 
@@ -263,8 +265,8 @@ public sealed class MainViewModel : ViewModelBase
     public double BandPadding => Math.Round(6 * Scale);
 
     /// Скругление и толщина рамки плитки — ровно из «Оформления», без своих минимумов.
-    public double CardRadius => Math.Max(0, SiaSettingsKit.SettingsKit.Current.CardRadius);
-    public double CardBorder => Math.Max(0, SiaSettingsKit.SettingsKit.Current.CardBorderThickness);
+    public double CardRadius => Math.Max(0, SiaThemeRuntime.Current.CardRadius);
+    public double CardBorder => Math.Max(0, SiaThemeRuntime.Current.CardBorderThickness);
 
     // Биндинг не превращает число в CornerRadius/Thickness сам — отдаём готовые типы.
     public CornerRadius CardCornerRadius => new(CardRadius);
@@ -751,8 +753,8 @@ public sealed class MainViewModel : ViewModelBase
         ",\"folder_col\":" + (int)FolderColumnWidth +
         ",\"title_font\":" + (int)TitleFontSize +
         ",\"tile_width\":" + (int)TileWidth +
-        ",\"card_border\":" + (int)ThemeManager.Current.CardBorderThickness +
-        ",\"card_radius\":" + (int)ThemeManager.Current.CardRadius +
+        ",\"card_border\":" + (int)SiaThemeRuntime.Current.CardBorderThickness +
+        ",\"card_radius\":" + (int)SiaThemeRuntime.Current.CardRadius +
         ",\"card_space\":" + (int)Math.Round(CardMargin) +
         ",\"list\":" + (IsListMode ? "1" : "0") +
         ",\"local_ip\":\"" + LocalIp + "\"" +

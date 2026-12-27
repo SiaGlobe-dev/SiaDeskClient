@@ -110,9 +110,6 @@ public sealed class Localizer : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item"));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Language"));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
-        if (persist)
-        {
-            UiPreferences.Save("ui_language", normalized);
-        }
+        // Сохранение языка — ответственность SiaUiRuntime.State (Host вызывает persist:false).
     }
 }

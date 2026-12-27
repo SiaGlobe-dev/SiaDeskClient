@@ -14,12 +14,19 @@ using Avalonia.Threading;
 using SiaDeskClient.Models;
 using SiaDeskClient.Services;
 using SiaDeskClient.Ui;
+using SiaGlobe.UI.Kit;
+using SiaGlobe.UI.Kit.Controls;
+using SiaGlobe.UI.Kit.Icons;
+using SiaGlobe.UI.Kit.Settings;
+using SiaGlobe.UI.Kit.Windows;
 
 namespace SiaDeskClient;
 
 /// Форма подключения — поля как в SiaDesk (siadesk_connections.json).
-public sealed class ConnectionForm : StandardWindow
+public sealed class ConnectionForm : SiaFrameWindow
 {
+    public Localizer Loc => Localizer.Instance;
+
     // Настоящие значения: при включённой маске на экране заглушки, а в книгу пишем эти.
     private string _realHost = "";
     private string _realLogin = "";
@@ -34,7 +41,7 @@ public sealed class ConnectionForm : StandardWindow
     private readonly TextBox _password = new() { PasswordChar = '•' };
     private readonly TextBox _key = new();
     private readonly Button _maskButton = new();
-    private readonly Avalonia.Controls.Shapes.Path _maskGlyph = new();
+    private readonly SiaIcon _maskIcon = new("ICON-004-1", 24, "FlAccentBrush");
     private readonly Button _clearKey = new();
     private readonly Grid _keyInput = new();
     private readonly StackPanel _buttons = new();
@@ -48,7 +55,11 @@ public sealed class ConnectionForm : StandardWindow
     private double _legacyScale = 1;
 
     /// Растягивать кадр по ширине окна при подключении к этому ПК.
-    private readonly CheckBox _stretch = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly ToggleSwitch _stretch = new()
+    {
+        VerticalAlignment = VerticalAlignment.Center,
+        HorizontalAlignment = HorizontalAlignment.Left
+    };
 
     private readonly string _file;
 
@@ -92,6 +103,7 @@ public sealed class ConnectionForm : StandardWindow
     private readonly Action? _changed;
 
     public ConnectionForm(string file, string id = "", string folderId = "", Action? changed = null)
+        : base(SiaUiBootstrap.Current ?? throw new InvalidOperationException("SiaGlobe.UI.Kit runtime ещё не создан"))
     {
         _file = file;
         _repo = Program.Services?.GetService(typeof(SiaDeskClient.Services.IConnectionRepository))
@@ -99,10 +111,14 @@ public sealed class ConnectionForm : StandardWindow
         _id = id ?? "";
         _startFolderId = folderId ?? "";
         _changed = changed;
-        // Шрифт окна — от общей настройки клиента, а не 15 px из шаблона StandardWindow.
+        _stretch.Classes.Add("sia");
+        _stretch.OnContent = Loc["switch.on"];
+        _stretch.OffContent = Loc["switch.off"];
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        // Шрифт окна — от общей настройки клиента, а не 15 px по умолчанию.
         // База 20: поля, подписи и кнопки 20 px, заголовки секций 24 px, пояснение 16 px.
-        // При увеличении настройки всё растёт от того же UiFonts.Base.
-        var bodySize = UiFonts.Base;
+        // При увеличении настройки всё растёт от того же SiaUiFonts.Base.
+        var bodySize = SiaUiFonts.Base;
         FontSize = bodySize;
         _labelColumnWidth = Math.Round(230 * Math.Max(1, bodySize / 20));
         _port.Width = Math.Round(112 * Math.Max(1, bodySize / 20));
@@ -110,18 +126,7 @@ public sealed class ConnectionForm : StandardWindow
 
         // Крестик очистки ключа: очищает и уже сохранённый секрет (поле при этом
         // пустое), поэтому просто «стереть текст» недостаточно.
-        var clearGlyph = new Avalonia.Controls.Shapes.Path
-        {
-            Data = Geometry.Parse("M6 6l12 12 M18 6L6 18"),
-            Width = 16,
-            Height = 16,
-            Stretch = Stretch.Uniform,
-            StrokeThickness = 1.75,
-            StrokeLineCap = PenLineCap.Round,
-            StrokeJoin = PenLineJoin.Round
-        };
-        clearGlyph.Themed(Avalonia.Controls.Shapes.Shape.StrokeProperty, "FlTextBrush");
-        _clearKey.Content = new Viewbox { Width = 16, Height = 16, Child = clearGlyph };
+        _clearKey.Content = new SiaIcon("ICON-008", 16, "FlTextBrush");
         _clearKey.Width = 36;
         _clearKey.MinWidth = 36;
         _clearKey.Padding = new Thickness(0);
@@ -140,27 +145,15 @@ public sealed class ConnectionForm : StandardWindow
 
         // Тот же глазик стандарта, что в главном окне: одна кнопка с парными
         // состояниями ICON-004-1 (данные скрыты) ↔ ICON-004-2 (показаны).
-        _maskGlyph.Width = 24;
-        _maskGlyph.Height = 24;
-        _maskGlyph.Stretch = Stretch.Uniform;
-        _maskGlyph.StrokeThickness = 1.75;
-        _maskGlyph.StrokeLineCap = PenLineCap.Round;
-        _maskGlyph.StrokeJoin = PenLineJoin.Round;
-        _maskGlyph.Fill = Brushes.Transparent;
-        _maskButton.Content = new Viewbox
-        {
-            Width = 24,
-            Height = 24,
-            Child = new Canvas { Width = 24, Height = 24, Children = { _maskGlyph } }
-        };
+        _maskButton.Content = _maskIcon;
         _maskButton.Classes.Add("headerIcon");
         _maskButton.Classes.Add("maskToggle");
         _maskButton.VerticalAlignment = VerticalAlignment.Center;
         _maskButton.Click += (_, _) => ToggleMask();
         SetHeaderRight(_maskButton);
 
-        ConfigureHeader(_id.Length > 0 ? "connection.edit_title" : "connection.new_title");
-        SetFormSize(940, 820, 720, 560);
+        SetHeaderKeys(_id.Length > 0 ? "connection.edit_title" : "connection.new_title", null);
+        Width = 940; Height = 820; MinWidth = 720; MinHeight = 560;
         RefreshAccessChoices("full");
         ApplyPlaceholders();
 
@@ -266,7 +259,7 @@ public sealed class ConnectionForm : StandardWindow
         body.Children.Add(_scroll);
         Grid.SetRow(_footer, 1);
         body.Children.Add(_footer);
-        SetBody(body);
+        Body = body;
 
         // Открываем с начала формы: фокус в имя, прокрутка сверху.
         Opened += (_, _) =>
@@ -300,7 +293,7 @@ public sealed class ConnectionForm : StandardWindow
 
         var text = new TextBlock
         {
-            FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
             FontWeight = FontWeight.SemiBold,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
@@ -311,8 +304,9 @@ public sealed class ConnectionForm : StandardWindow
 
         if (input is TemplatedControl templated)
         {
-            templated.FontSize = UiFonts.Base;
-            if (templated is not CheckBox) templated.HorizontalAlignment = HorizontalAlignment.Stretch;
+            templated.FontSize = SiaUiFonts.Base;
+            if (templated is not CheckBox && templated is not ToggleSwitch)
+                templated.HorizontalAlignment = HorizontalAlignment.Stretch;
         }
 
         Grid.SetColumn(text, 0);
@@ -323,12 +317,12 @@ public sealed class ConnectionForm : StandardWindow
     }
 
     /// Карточка SiaBlank: токены темы задаёт глобальный класс card.
-    private ThemeCard MakeCard(string titleKey, params Control[] rows)
+    private SiaThemeCard MakeCard(string titleKey, params Control[] rows)
     {
         var body = new StackPanel { Spacing = 4 };
         var title = new TextBlock
         {
-            FontSize = UiFonts.Base + 4,
+            FontSize = SiaUiFonts.Base + 4,
             FontWeight = FontWeight.Bold,
             Margin = new Thickness(0, 0, 0, 6)
         }.Accent();
@@ -336,7 +330,7 @@ public sealed class ConnectionForm : StandardWindow
         body.Children.Add(title);
         foreach (var row in rows) body.Children.Add(row);
 
-        var card = new ThemeCard { Padding = new Thickness(18, 16, 18, 16) };
+        var card = new SiaThemeCard { Padding = new Thickness(18, 16, 18, 16) };
         card.Classes.Add("card");
         card.Child = body;
         return card;
@@ -351,7 +345,7 @@ public sealed class ConnectionForm : StandardWindow
     private void RegisterButton(Button button, string key)
     {
         button.Content = Loc[key];
-        button.FontSize = UiFonts.Base;
+        button.FontSize = SiaUiFonts.Base;
         _buttonKeys[button] = key;
     }
 
@@ -401,7 +395,7 @@ public sealed class ConnectionForm : StandardWindow
         {
             ["ok"] = true,
             ["language"] = Localizer.Instance.Language,
-            ["base_font_size"] = UiFonts.Base,
+            ["base_font_size"] = SiaUiFonts.Base,
             ["window_font_size"] = FontSize,
             ["window_width"] = Math.Round(Bounds.Width, 2),
             ["window_height"] = Math.Round(Bounds.Height, 2),
@@ -435,8 +429,8 @@ public sealed class ConnectionForm : StandardWindow
                 ["button_visible"] = _maskButton.IsEffectivelyVisible,
                 ["button_width"] = Math.Round(_maskButton.Bounds.Width, 2),
                 ["button_height"] = Math.Round(_maskButton.Bounds.Height, 2),
-                ["icon_code"] = StandardPrivacyIcons.Code(TileSettings.Mask),
-                ["icon_key"] = StandardPrivacyIcons.Key(TileSettings.Mask),
+                ["icon_code"] = TileSettings.Mask ? "ICON-004-1" : "ICON-004-2",
+                ["icon_key"] = TileSettings.Mask ? "privacy" : "eye",
                 ["tooltip"] = ToolTip.GetTip(_maskButton)?.ToString() ?? "",
                 ["host_shown_as_mask"] = _realHost.Length > 0 && _host.Text != _realHost,
                 ["host_readonly"] = _host.IsReadOnly,
@@ -517,8 +511,8 @@ public sealed class ConnectionForm : StandardWindow
     {
         bool hidden = TileSettings.Mask;
         _maskButton.Classes.Set("active", hidden);
-        _maskGlyph.Data = StandardPrivacyIcons.Geometry(hidden);
-        _maskGlyph.Themed(Avalonia.Controls.Shapes.Shape.StrokeProperty, hidden ? "FlAccentBrush" : "FlHeaderTextBrush");
+        _maskIcon.IconId = hidden ? "ICON-004-1" : "ICON-004-2";
+        _maskIcon.ColorKey = hidden ? "FlAccentBrush" : "FlHeaderTextBrush";
         ToolTip.SetTip(_maskButton, Loc[hidden ? "main.privacy_show_tip" : "main.privacy_hide_tip"]);
     }
 
@@ -569,6 +563,8 @@ public sealed class ConnectionForm : StandardWindow
     {
         foreach (var pair in _textKeys) pair.Key.Text = Loc[pair.Value];
         foreach (var pair in _buttonKeys) pair.Key.Content = Loc[pair.Value];
+        _stretch.OnContent = Loc["switch.on"];
+        _stretch.OffContent = Loc["switch.off"];
         ApplyPlaceholders();
         UpdateMaskButton();
         RefreshStatus();

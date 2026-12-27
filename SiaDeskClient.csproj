@@ -21,9 +21,9 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
-    <Version>0.1.448</Version>
-    <FileVersion>0.1.448</FileVersion>
-    <AssemblyVersion>0.1.448</AssemblyVersion>
+    <Version>0.1.449</Version>
+    <FileVersion>0.1.449</FileVersion>
+    <AssemblyVersion>0.1.449</AssemblyVersion>
     <!-- SessionView получает ViewModel в конструктор: разметка грузится из кода
          (AvaloniaXamlLoader.Load(this)), а не через runtime loader по URI. -->
     <NoWarn>$(NoWarn);AVLN3001</NoWarn>
@@ -33,21 +33,17 @@
     <PackageReference Include="Avalonia" Version="12.1.4" />
     <PackageReference Include="Avalonia.Desktop" Version="12.1.4" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.4" />
-    <PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.1.4" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.15" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\SiaKitsLab\Kits\SiaChromeKit\SiaChromeKit.csproj" />
-    <ProjectReference Include="..\..\SiaKitsLab\Kits\SiaHeaderKit\SiaHeaderKit.csproj" />
-    <ProjectReference Include="..\..\SiaKitsLab\Kits\SiaSettingsKit\SiaSettingsKit.csproj" />
-    <ProjectReference Include="..\..\SiaKitsLab\Kits\SiaButtonKit\SiaButtonKit.csproj" />
+    <ProjectReference Include="..\..\SiaKitsLab\Kits\SiaGlobe.UI.Kit\SiaGlobe.UI.Kit.csproj" />
   </ItemGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets\icon.ico" />
-    <Content Include="themes\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="lang\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\tray-sc-*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="ui.manifest.json" />
   </ItemGroup>
 </Project>

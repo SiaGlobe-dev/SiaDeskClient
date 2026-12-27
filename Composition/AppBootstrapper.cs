@@ -2,6 +2,8 @@
 using System;
 using Microsoft.Extensions.DependencyInjection;
 using SiaDeskClient.Services;
+using SiaGlobe.UI.Kit;
+using SiaGlobe.UI.Kit.Settings;
 
 namespace SiaDeskClient.Composition;
 
@@ -17,7 +19,8 @@ public static class AppBootstrapper
         services.AddSingleton<ILogger, FileLogger>();
         services.AddSingleton<IConfigService, JsonConfigService>();
         services.AddSingleton<ISecretStore, DpapiSecretStore>();
-        services.AddSingleton<IUiSettingsService, SiaUiSettingsService>();
+        services.AddSingleton<ISiaUiSettingsService>(sp =>
+            new SiaUiSettingsService(SiaUiBootstrap.Current ?? throw new InvalidOperationException("SiaGlobe.UI.Kit runtime ещё не создан")));
         services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
 
         // Сеть: один набор клиентов на приложение, таймауты задаются в сервисах.

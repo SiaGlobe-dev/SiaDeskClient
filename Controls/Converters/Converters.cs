@@ -6,7 +6,7 @@ using Avalonia;
 using Avalonia.Data.Converters;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using SiaDeskClient.Ui;
+using SiaGlobe.UI.Kit.Theming;
 
 namespace SiaDeskClient.Controls.Converters;
 
@@ -25,9 +25,9 @@ public sealed class OnlineToBrushConverter : IValueConverter
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         new SolidColorBrush(Color.Parse(value switch
         {
-            true => ThemeManager.Current.Green,
-            false => ThemeManager.Current.Alarm,
-            _ => ThemeManager.Current.Muted
+            true => SiaThemeRuntime.Current.Green,
+            false => SiaThemeRuntime.Current.Alarm,
+            _ => SiaThemeRuntime.Current.Muted
         }));
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
@@ -41,7 +41,7 @@ public sealed class SelectedToBrushConverter : IValueConverter
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        return new SolidColorBrush(Color.Parse(value is true ? ThemeManager.Current.Accent : ThemeManager.Current.Line));
+        return new SolidColorBrush(Color.Parse(value is true ? SiaThemeRuntime.Current.Accent : SiaThemeRuntime.Current.Line));
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
@@ -55,7 +55,7 @@ public sealed class SelectedToThicknessConverter : IValueConverter
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        var border = Math.Max(1, ThemeManager.Current.CardBorderThickness);
+        var border = Math.Max(1, SiaThemeRuntime.Current.CardBorderThickness);
         return new Thickness(value is true ? border + 2 : border);
     }
 
@@ -107,7 +107,7 @@ public sealed class DropTargetToBrushConverter : IValueConverter
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
         => value is true
-            ? new SolidColorBrush(Color.Parse(ThemeManager.Current.AccentSoft))
+            ? new SolidColorBrush(Color.Parse(SiaThemeRuntime.Current.AccentSoft))
             : Avalonia.Media.Brushes.Transparent;
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)

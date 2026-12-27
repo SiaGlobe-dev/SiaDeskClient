@@ -7,66 +7,6 @@
              KeyUp="OnKeyUp"
              LostFocus="OnViewerLostFocus">
 
-  <UserControl.Styles>
-    <!-- Карточка формы связи: цвета, рамка и скругление — из активной темы. -->
-    <Style Selector="Border.form">
-      <Setter Property="Background" Value="{DynamicResource FlPanelBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource FlLineBrush}"/>
-      <Setter Property="BorderThickness" Value="{DynamicResource FlCardThickness}"/>
-      <Setter Property="CornerRadius" Value="{DynamicResource FlCardRadius}"/>
-      <Setter Property="Padding" Value="28"/>
-      <Setter Property="HorizontalAlignment" Value="Center"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-
-    <Style Selector="Border.form TextBlock.head">
-      <Setter Property="FontSize" Value="20"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Foreground" Value="{DynamicResource FlAlarmBrush}"/>
-      <Setter Property="TextAlignment" Value="Center"/>
-      <Setter Property="TextWrapping" Value="Wrap"/>
-    </Style>
-
-    <Style Selector="Border.form TextBlock.hint">
-      <Setter Property="FontSize" Value="15"/>
-      <Setter Property="Foreground" Value="{DynamicResource FlMutedBrush}"/>
-      <Setter Property="TextAlignment" Value="Center"/>
-      <Setter Property="TextWrapping" Value="Wrap"/>
-    </Style>
-
-    <Style Selector="Border.form Button.retry">
-      <Setter Property="FontSize" Value="20"/>
-      <Setter Property="FontWeight" Value="Bold"/>
-      <Setter Property="Padding" Value="48,12"/>
-      <Setter Property="CornerRadius" Value="{DynamicResource FlButtonRadius}"/>
-      <Setter Property="HorizontalAlignment" Value="Center"/>
-    </Style>
-
-    <!-- Формы команд, квадратов и передачи: только токены SiaBlank. -->
-    <Style Selector="Border.sheet">
-      <Setter Property="Background" Value="{DynamicResource FlPanelBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource FlLineBrush}"/>
-      <Setter Property="BorderThickness" Value="{DynamicResource FlCardThickness}"/>
-      <Setter Property="CornerRadius" Value="{DynamicResource FlCardRadius}"/>
-      <Setter Property="Padding" Value="20"/>
-      <Setter Property="HorizontalAlignment" Value="Center"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-
-    <Style Selector="Border.sheet TextBlock.title">
-      <Setter Property="FontSize" Value="20"/>
-      <Setter Property="FontWeight" Value="Black"/>
-      <Setter Property="Foreground" Value="{DynamicResource FlAccentBrush}"/>
-    </Style>
-
-    <Style Selector="Border.sheet Button.action">
-      <Setter Property="FontSize" Value="15"/>
-      <Setter Property="Padding" Value="16,9"/>
-      <Setter Property="CornerRadius" Value="{DynamicResource FlButtonRadius}"/>
-      <Setter Property="Margin" Value="0,0,8,0"/>
-    </Style>
-  </UserControl.Styles>
-
   <Grid Background="{DynamicResource FlBgBrush}">
 
     <!-- Кадр удалённого экрана: плитки кладутся в WriteableBitmap этого Image. -->
@@ -94,20 +34,33 @@
     <!-- ============ Форма связи: внутри окна, а не отдельным окном ============ -->
     <Grid IsVisible="{Binding IsStatusVisible}">
       <Border Background="{DynamicResource FlBgBrush}" Opacity="0.90"/>
-      <Border Classes="form" Width="540">
+      <Border Classes="form" Width="540"
+              Background="{DynamicResource FlPanelBrush}"
+              BorderBrush="{DynamicResource FlLineBrush}"
+              BorderThickness="{DynamicResource FlCardThickness}"
+              CornerRadius="{DynamicResource FlCardRadius}"
+              Padding="28" HorizontalAlignment="Center" VerticalAlignment="Center">
         <StackPanel Spacing="16" HorizontalAlignment="Center">
           <ProgressBar IsIndeterminate="True" Height="6" Width="320"
                        HorizontalAlignment="Center"
                        Foreground="{DynamicResource FlAccentBrush}"
                        Background="{DynamicResource FlPanelAltBrush}"
                        CornerRadius="{DynamicResource FlButtonRadius}"/>
-          <TextBlock Classes="head" Text="{Binding StatusHead}"/>
+          <TextBlock Classes="head" Text="{Binding StatusHead}"
+                     FontSize="20" FontWeight="SemiBold"
+                     Foreground="{DynamicResource FlAlarmBrush}"
+                     TextAlignment="Center" TextWrapping="Wrap"/>
           <TextBlock Classes="hint" Text="{Binding StatusHint}"
-                     IsVisible="{Binding HasStatusHint}"/>
+                     IsVisible="{Binding HasStatusHint}"
+                     FontSize="15" Foreground="{DynamicResource FlMutedBrush}"
+                     TextAlignment="Center" TextWrapping="Wrap"/>
           <Button Classes="retry primary"
                   Content="{Binding Loc[session.ui.retry], RelativeSource={RelativeSource AncestorType=UserControl}}"
                   Command="{Binding RetryCommand}"
-                  IsVisible="{Binding IsStatusRetryVisible}"/>
+                  IsVisible="{Binding IsStatusRetryVisible}"
+                  FontSize="20" FontWeight="Bold" Padding="48,12"
+                  CornerRadius="{DynamicResource FlButtonRadius}"
+                  HorizontalAlignment="Center"/>
         </StackPanel>
       </Border>
     </Grid>
@@ -115,14 +68,22 @@
     <!-- ============ Команды: кнопки внутри окна ============ -->
     <Grid IsVisible="{Binding IsCommandsVisible}">
       <Border Background="{DynamicResource FlBgBrush}" Opacity="0.88"/>
-      <Border Classes="sheet" Width="560" MaxHeight="680">
+      <Border Classes="sheet" Width="560" MaxHeight="680"
+              Background="{DynamicResource FlPanelBrush}"
+              BorderBrush="{DynamicResource FlLineBrush}"
+              BorderThickness="{DynamicResource FlCardThickness}"
+              CornerRadius="{DynamicResource FlCardRadius}"
+              Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center">
         <DockPanel>
           <TextBlock DockPanel.Dock="Top" Classes="title"
+                     FontSize="20" FontWeight="Black" Foreground="{DynamicResource FlAccentBrush}"
                      Text="{Binding Loc[session.commands.title], RelativeSource={RelativeSource AncestorType=UserControl}}"
                      Margin="0,0,0,12"/>
           <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"
                       HorizontalAlignment="Right" Margin="0,12,0,0">
             <Button Classes="action ghost"
+                    FontSize="15" Padding="16,9" Margin="0,0,8,0"
+                    CornerRadius="{DynamicResource FlButtonRadius}"
                     Content="{Binding Loc[session.ui.close], RelativeSource={RelativeSource AncestorType=UserControl}}"
                     Command="{Binding CloseCommandsCommand}"/>
           </StackPanel>
@@ -153,9 +114,14 @@
 
     <!-- ============ Сетка квадратов: форма внутри окна ============ -->
     <Border IsVisible="{Binding IsSquaresVisible}" Background="Transparent">
-      <Border Classes="sheet" Width="700">
+      <Border Classes="sheet" Width="700"
+              Background="{DynamicResource FlPanelBrush}"
+              BorderBrush="{DynamicResource FlLineBrush}"
+              BorderThickness="{DynamicResource FlCardThickness}"
+              CornerRadius="{DynamicResource FlCardRadius}"
+              Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center">
         <StackPanel Spacing="12">
-          <TextBlock Classes="title"
+          <TextBlock Classes="title" FontSize="20" FontWeight="Black" Foreground="{DynamicResource FlAccentBrush}"
                      Text="{Binding Loc[session.squares.title], RelativeSource={RelativeSource AncestorType=UserControl}}"/>
 
           <Grid ColumnDefinitions="*,160" RowDefinitions="Auto,Auto,Auto">
@@ -192,14 +158,19 @@
                            CornerRadius="{DynamicResource FlButtonRadius}"/>
           </Grid>
 
-          <CheckBox Content="{Binding Loc[session.squares.highlight], RelativeSource={RelativeSource AncestorType=UserControl}}"
-                    FontSize="20"
-                    IsChecked="{Binding SquaresMapOn, Mode=TwoWay}"/>
+          <ToggleSwitch Classes="sia"
+                        Content="{Binding Loc[session.squares.highlight], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        OnContent="{Binding Loc[switch.on], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        OffContent="{Binding Loc[switch.off], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        FontSize="20"
+                        IsChecked="{Binding SquaresMapOn, Mode=TwoWay}"/>
 
           <StackPanel Orientation="Vertical" Spacing="6">
             <TextBlock Text="{Binding Loc[session.squares.presets], RelativeSource={RelativeSource AncestorType=UserControl}}"
                        FontSize="20" FontWeight="SemiBold"/>
             <Button Classes="action ghost"
+                    FontSize="15" Padding="16,9" Margin="0,0,8,0"
+                    CornerRadius="{DynamicResource FlButtonRadius}"
                     Click="OnPreset64Click"
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Left">
@@ -207,6 +178,8 @@
                          TextWrapping="Wrap"/>
             </Button>
             <Button Classes="action ghost"
+                    FontSize="15" Padding="16,9" Margin="0,0,8,0"
+                    CornerRadius="{DynamicResource FlButtonRadius}"
                     Click="OnPreset32Click"
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Left">
@@ -217,6 +190,8 @@
 
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
             <Button Classes="action ghost"
+                    FontSize="15" Padding="16,9"
+                    CornerRadius="{DynamicResource FlButtonRadius}"
                     Content="{Binding Loc[session.ui.close], RelativeSource={RelativeSource AncestorType=UserControl}}"
                     Command="{Binding CloseSquaresCommand}" Margin="0"/>
           </StackPanel>

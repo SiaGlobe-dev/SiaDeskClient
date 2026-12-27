@@ -10,6 +10,9 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using SiaDeskClient.Ui;
+using SiaGlobe.UI.Kit;
+using SiaGlobe.UI.Kit.Controls;
+using SiaGlobe.UI.Kit.Windows;
 
 namespace SiaDeskClient;
 
@@ -38,9 +41,9 @@ internal static class Dialogs
         return !string.Equals(Localizer.Instance[text], text, StringComparison.Ordinal);
     }
 
-    /// Общая основа кастомных диалогов: шапка StandardWindow, Primary/Ghost,
+    /// Общая основа диалогов: шапка SiaFrameWindow, Primary/Ghost,
     /// закрытие по Esc и подтверждение по Enter.
-    private abstract class DialogWindow : StandardWindow
+    private abstract class DialogWindow : SiaFrameWindow
     {
         protected readonly Localizer L = Localizer.Instance;
         protected readonly Button PrimaryButton;
@@ -48,17 +51,12 @@ internal static class Dialogs
         private readonly string? _primaryKey;
 
         protected DialogWindow(string title, string primaryTextOrKey, double width, double height)
+            : base(SiaUiBootstrap.Current ?? throw new InvalidOperationException("SiaGlobe.UI.Kit runtime ещё не создан"))
         {
-            CanResize = false;
-            ShowInTaskbar = false;
-            WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            SetFormSize(width, height, 420, 200);
+            ConfigureDialogChrome();
+            Width = width; Height = height; MinWidth = 420; MinHeight = 200;
 
-            // В диалоге нужны кастомная шапка и крестик, а не кнопки сворачивания/разворота.
-            if (this.FindControl<Button>("MinimizeButton") is { } minimize) minimize.IsVisible = false;
-            if (this.FindControl<Button>("MaximizeButton") is { } maximize) maximize.IsVisible = false;
-
-            if (IsLocalizationKey(title)) ConfigureHeader(title);
+            if (IsLocalizationKey(title)) SetHeaderKeys(title, null);
             else SetHeaderLiteral(title);
 
             _primaryKey = IsLocalizationKey(primaryTextOrKey)
@@ -145,7 +143,7 @@ internal static class Dialogs
             panel.Children.Add(_label);
             panel.Children.Add(_box);
             panel.Children.Add(ButtonRow());
-            SetBody(panel);
+            Body = panel;
 
             PrimaryButton.Click += (_, _) => AcceptDialog();
             CancelButton.Click += (_, _) => CancelDialog();
@@ -181,7 +179,7 @@ internal static class Dialogs
             var panel = new StackPanel { Margin = new Thickness(24), Spacing = 18 };
             panel.Children.Add(_message);
             panel.Children.Add(ButtonRow());
-            SetBody(panel);
+            Body = panel;
 
             PrimaryButton.Click += (_, _) => AcceptDialog();
             CancelButton.Click += (_, _) => CancelDialog();

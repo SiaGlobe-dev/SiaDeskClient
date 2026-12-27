@@ -2,35 +2,42 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using SiaDeskClient.Ui;
+using SiaGlobe.UI.Kit;
+using SiaGlobe.UI.Kit.Controls;
+using SiaGlobe.UI.Kit.Windows;
 
 namespace SiaDeskClient;
 
 /// «Настройка Клиента» — стандартная форма SiaBlank с разделами «Клиент», «Плитки», «Связь».
 /// Клиент: номер книги (уникальный код UNIX-GUID); Плитки: размер и вид карточки;
 /// Связь: как часто проверять ПК. Всё применяется сразу, кнопки «Применить» нет.
-public sealed class TileSettingsWindow : StandardWindow
+public sealed class TileSettingsWindow : SiaFrameWindow
 {
+    public Localizer Loc => Localizer.Instance;
+
     private readonly ContentControl _previewHost = new()
     {
         HorizontalAlignment = HorizontalAlignment.Left,
         HorizontalContentAlignment = HorizontalAlignment.Left
     };
     private readonly List<Action> _languageBindings = new();
-    private readonly CheckBox _showPort;
-    private readonly CheckBox _showButtons;
+    private readonly ToggleSwitch _showPort;
+    private readonly ToggleSwitch _showButtons;
     private bool _closed;
 
     public TileSettingsWindow()
+        : base(SiaUiBootstrap.Current ?? throw new InvalidOperationException("SiaGlobe.UI.Kit runtime ещё не создан"))
     {
         (Program.Services?.GetService(typeof(Services.IUsageBeacon)) as Services.IUsageBeacon)?.SettingsOpened();
-        SetFormSize(940, 760, 760, 600);
-        ConfigureHeader("settings.tile_window.title", "settings.tile_window.subtitle");
+        Width = 940; Height = 760; MinWidth = 760; MinHeight = 600;
+        SetHeaderKeys("settings.tile_window.title", "settings.tile_window.subtitle");
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         // ---------- «Клиент»: номер книги и сведения о сборке ----------
@@ -327,7 +334,7 @@ public sealed class TileSettingsWindow : StandardWindow
         Grid.SetRow(contentGrid, 1);
         root.Children.Add(topBar);
         root.Children.Add(contentGrid);
-        SetBody(root);
+        Body = root;
 
         Closed += (_, _) =>
         {
@@ -372,12 +379,24 @@ public sealed class TileSettingsWindow : StandardWindow
         return text;
     }
 
-    private CheckBox Check(string key, bool isChecked) => new()
+    private ToggleSwitch Check(string key, bool isChecked)
     {
-        Content = Text(key, 15),
-        IsChecked = isChecked,
-        VerticalAlignment = VerticalAlignment.Center
-    };
+        var toggle = new ToggleSwitch
+        {
+            Content = Text(key, 15),
+            IsChecked = isChecked,
+            OnContent = Loc["switch.on"],
+            OffContent = Loc["switch.off"],
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        toggle.Classes.Add("sia");
+        _languageBindings.Add(() =>
+        {
+            toggle.OnContent = Loc["switch.on"];
+            toggle.OffContent = Loc["switch.off"];
+        });
+        return toggle;
+    }
 
     private Button NavButton(string key)
     {
@@ -427,9 +446,9 @@ public sealed class TileSettingsWindow : StandardWindow
         }
     }
 
-    private ThemeCard Card(params Control[] children)
+    private SiaThemeCard Card(params Control[] children)
     {
-        var card = new ThemeCard
+        var card = new SiaThemeCard
         {
             Padding = new Thickness(18, 14, 18, 14),
             Child = Column(10, children)
@@ -633,6 +652,7 @@ public sealed class TileSettingsWindow : StandardWindow
 /// Общие настройки плиток: живут рядом с программой.
 public static class TileSettings
 {
+    private static bool _legacyShowInstanceIds = true;
     public static int Width { get; set; } = 240;
     public static bool ShowPort { get; set; } = true;
     public static bool ShowButtons { get; set; } = true;
@@ -661,12 +681,40 @@ public static class TileSettings
     /// SiaGlobe.UI.Standard, ICON-004-1: состояние по умолчанию — данные скрыты.
     public static bool Mask { get; set; } = true;
 
-    /// Показывать тонкую полосу с номерами клиента и сервера под шапкой окна.
-    /// Общая настройка всех окон: чекбокс живёт в «Настройках SiaDeskClient»
-    /// (ApplicationSettingsWindow), а не в настройках плитки. Кнопка-глазик
-    /// приватности (Mask) её не меняет. По умолчанию вкл.
-    /// Ключ tiles.show_instance_ids сохранён для совместимости с 0.1.437.
-    public static bool ShowInstanceIds { get; set; } = true;
+    /// Показывать полосу с номерами клиента и сервера под шапкой.
+    /// Канонический источник — SiaUiRuntime.State.Options["showInstanceIds"];
+    /// без runtime используется значение legacy config.json.tiles для миграции/DI.
+    public static bool ShowInstanceIds
+    {
+        get
+        {
+            var runtime = SiaUiBootstrap.Current;
+            if (runtime is not null)
+            {
+                try
+                {
+                    var value = runtime.GetOptionValue("showInstanceIds");
+                    if (value is JsonValue boolValue && boolValue.TryGetValue<bool>(out bool result)) return result;
+                }
+                catch { }
+            }
+            return _legacyShowInstanceIds;
+        }
+        set
+        {
+            _legacyShowInstanceIds = value;
+            var runtime = SiaUiBootstrap.Current;
+            if (runtime is null) return;
+            try
+            {
+                runtime.SetOptionValue("showInstanceIds", JsonValue.Create(value));
+            }
+            catch (Exception error)
+            {
+                Program.Log("опция showInstanceIds: " + error.Message);
+            }
+        }
+    }
 
     public static int PingSeconds { get; set; } = 30;
 
@@ -688,7 +736,7 @@ public static class TileSettings
         PortBlur = tiles.PortBlur;
         HeaderIpBlur = tiles.HeaderIpBlur;
         Mask = tiles.Mask;
-        ShowInstanceIds = tiles.ShowInstanceIds;
+        _legacyShowInstanceIds = tiles.ShowInstanceIds;
     }
 
     /// Запомнить настройки плиток: они переживают перезапуск.

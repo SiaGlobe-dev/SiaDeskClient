@@ -19,6 +19,9 @@ using Avalonia.VisualTree;
 using SiaDeskClient.Services;
 using SiaDeskClient.Ui;
 using SiaDeskClient.ViewModels;
+using SiaGlobe.UI.Kit;
+using SiaGlobe.UI.Kit.Icons;
+using SiaGlobe.UI.Kit.Theming;
 
 namespace SiaDeskClient;
 
@@ -267,10 +270,13 @@ public static class ApiServer
                             var zm = ctx.Request.QueryString["zoom"];
                             Dispatcher.UIThread.Invoke(() =>
                             {
-                                if (int.TryParse(fs, out var df)) SiaSettingsKit.SettingsKit.StepFontSize(df);
+                                var runtime = SiaUiBootstrap.Current;
+                                if (runtime is null) return;
+                                if (int.TryParse(fs, out var df))
+                                    runtime.SetBaseFontSize(runtime.State.FontSize + df);
                                 if (double.TryParse(zm, System.Globalization.NumberStyles.Float,
                                         System.Globalization.CultureInfo.InvariantCulture, out var dz))
-                                    SiaSettingsKit.SettingsKit.StepZoom(dz);
+                                    runtime.SetZoom(runtime.State.Zoom + dz);
                             });
                             body = "{\"ok\":true}";
                             break;
@@ -279,11 +285,120 @@ public static class ApiServer
                     case "/api/reload":
                         Dispatcher.UIThread.Invoke(() =>
                         {
-                            SiaSettingsKit.SettingsKit.Load(AppContext.BaseDirectory);
-                            SiaSettingsKit.SettingsKit.RaiseChangedPublic();
+                            SiaUiBootstrap.Current?.Store.Reload();
                         });
                         body = "{\"ok\":true}";
                         break;
+
+                    // Локальная диагностика прокрутки корня shell и внутреннего ScrollViewer
+                    // ядровых настроек: чтение Offset/Extent/Viewport и установка смещения.
+                    case "/api/ui-scroll":
+                    {
+                        var mw = _window as MainWindow;
+                        string target = ctx.Request.QueryString["target"] ?? "root";
+                        bool hasX = double.TryParse(ctx.Request.QueryString["x"], NumberStyles.Float, CultureInfo.InvariantCulture, out double wantX);
+                        bool hasY = double.TryParse(ctx.Request.QueryString["y"], NumberStyles.Float, CultureInfo.InvariantCulture, out double wantY);
+                        body = Dispatcher.UIThread.Invoke(() =>
+                        {
+                            ScrollViewer? sv = target == "settings"
+                                ? mw?.CurrentSettingsWindow?.SettingsScrollViewer
+                                : mw?.RootScrollViewer;
+                            if (sv is null) return "{\"ok\":false,\"error\":\"scroll target unavailable\"}";
+                            double maxX = Math.Max(0, sv.Extent.Width - sv.Viewport.Width);
+                            double maxY = Math.Max(0, sv.Extent.Height - sv.Viewport.Height);
+                            if (hasX || hasY)
+                            {
+                                double ox = hasX ? Math.Clamp(wantX, 0, maxX) : Math.Clamp(sv.Offset.X, 0, maxX);
+                                double oy = hasY ? Math.Clamp(wantY, 0, maxY) : Math.Clamp(sv.Offset.Y, 0, maxY);
+                                sv.Offset = new Vector(ox, oy);
+                            }
+                            string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+                            return "{\"ok\":true,\"target\":\"" + target + "\",\"offset_x\":" + F(sv.Offset.X) + ",\"offset_y\":" + F(sv.Offset.Y) +
+                                   ",\"extent_width\":" + F(sv.Extent.Width) + ",\"extent_height\":" + F(sv.Extent.Height) +
+                                   ",\"viewport_width\":" + F(sv.Viewport.Width) + ",\"viewport_height\":" + F(sv.Viewport.Height) +
+                                   ",\"max_x\":" + F(maxX) + ",\"max_y\":" + F(maxY) + "}";
+                        });
+                        break;
+                    }
+
+                    // Тот же путь, что у иконки обновления ICON-001: команда манифеста updates.check →
+                    // SiaShellWindow.InvokeCommand → ClientProgramHost → Updater.TryStart.
+                    case "/api/update-check":
+                    {
+                        Dispatcher.UIThread.Invoke(() => (_window as MainWindow)?.InvokeCommand("updates.check"));
+                        body = "{\"ok\":true}";
+                        break;
+                    }
+
+                    // Диагностика крупных ToggleSwitch.sia: фактические границы шаблона,
+                    // текста состояния и родительской панели после смены BaseFontSize.
+                    case "/api/toggle-state":
+                    {
+                        body = Dispatcher.UIThread.Invoke(() =>
+                        {
+                            if (_window is not MainWindow toggleMain)
+                                return "{\"ok\":false,\"error\":\"нет главного окна\"}";
+                            var rows = toggleMain.GetVisualDescendants().OfType<ToggleSwitch>()
+                                .Where(toggle => toggle.IsEffectivelyVisible)
+                                .Select(toggle => new
+                                {
+                                    content = toggle.Content?.ToString() ?? "",
+                                    font_size = toggle.FontSize,
+                                    checked_on = toggle.IsChecked == true,
+                                    w = Math.Round(toggle.Bounds.Width, 2), h = Math.Round(toggle.Bounds.Height, 2),
+                                    desired_w = Math.Round(toggle.DesiredSize.Width, 2), desired_h = Math.Round(toggle.DesiredSize.Height, 2),
+                                    parent = toggle.GetVisualParent()?.GetType().Name ?? "",
+                                    texts = toggle.GetVisualDescendants().OfType<TextBlock>().Select(block => new
+                                    {
+                                        text = block.Text ?? "", visible = block.IsEffectivelyVisible,
+                                        font_size = block.FontSize,
+                                        x = Math.Round(block.Bounds.X, 2), w = Math.Round(block.Bounds.Width, 2),
+                                        desired_w = Math.Round(block.DesiredSize.Width, 2),
+                                    }).ToList(),
+                                }).ToList();
+                            return JsonSerializer.Serialize(new { ok = true, toggles = rows });
+                        });
+                        break;
+                    }
+
+                    // Живая проверка SessionWindow без реального подключения: только локальный
+                    // заведомо закрытый порт, чтобы форма сеанса осталась видимой для рендера.
+                    case "/api/session-test":
+                    {
+                        Dispatcher.UIThread.Post(() =>
+                        {
+                            try
+                            {
+                                (Program.Services?.GetService(typeof(IDialogService)) as IDialogService)
+                                    ?.ShowSession(new SessionRequest("Проверка P5", "127.0.0.1", 9, "", "", "", false));
+                            }
+                            catch (Exception ex) { Program.Log("session-test: " + ex); }
+                        });
+                        body = "{\"ok\":true}";
+                        break;
+                    }
+
+                    // Живая проверка модальных диалогов на SiaFrameWindow. Это только показ:
+                    // текстовый ввод или подтверждение закрываются /api/close-aux и ничего не меняют.
+                    case "/api/dialog-test":
+                    {
+                        string kind = ctx.Request.QueryString["kind"] ?? "text";
+                        Dispatcher.UIThread.Post(async () =>
+                        {
+                            try
+                            {
+                                var dialogs = Program.Services?.GetService(typeof(IDialogService)) as IDialogService;
+                                if (dialogs is null) return;
+                                if (kind == "confirm")
+                                    await dialogs.ConfirmAsync("Проверка диалога", "Диалог подтверждения на SiaFrameWindow. Данные не изменяются.");
+                                else
+                                    await dialogs.AskTextAsync("Проверка диалога", "Текстовый ввод на SiaFrameWindow", "");
+                            }
+                            catch (Exception ex) { Program.Log("dialog-test: " + ex.Message); }
+                        });
+                        body = "{\"ok\":true}";
+                        break;
+                    }
 
                     // Панель файлов внутри окна подключения: показать/скрыть.
                     case "/api/navigator":
@@ -551,16 +666,18 @@ public static class ApiServer
                     case "/api/theme":
                     {
                         var requestedTheme = ctx.Request.QueryString["id"] ?? "luma-1";
-                        Dispatcher.UIThread.Invoke(() => ThemeManager.Apply(requestedTheme, persist: true));
-                        body = "{\"ok\":true,\"theme\":\"" + ThemeManager.Current.Id + "\"}";
+                        var runtime = SiaUiBootstrap.Current;
+                        Dispatcher.UIThread.Invoke(() => runtime?.SetTheme(requestedTheme));
+                        body = "{\"ok\":true,\"theme\":\"" + (runtime?.State.ThemeId ?? "") + "\"}";
                         break;
                     }
 
                     case "/api/language":
                     {
                         var requestedLanguage = ctx.Request.QueryString["code"] ?? "ru";
-                        Dispatcher.UIThread.Invoke(() => Localizer.Instance.SetLanguage(requestedLanguage, persist: true));
-                        body = "{\"ok\":true,\"language\":\"" + Localizer.Instance.Language + "\"}";
+                        var runtime = SiaUiBootstrap.Current;
+                        Dispatcher.UIThread.Invoke(() => runtime?.SetLanguage(requestedLanguage));
+                        body = "{\"ok\":true,\"language\":\"" + (runtime?.State.Language ?? Localizer.Instance.Language) + "\"}";
                         break;
                     }
 
@@ -582,6 +699,7 @@ public static class ApiServer
                     // Видимость полосы ID — отдельная настройка, не кнопка приватности.
                     // ?on=0|1 — тот же путь чекбокса; без параметра только состояние.
                     case "/api/instance-ids":
+                    case "/api/show-instance-ids":
                     {
                         body = Dispatcher.UIThread.Invoke(() =>
                         {
@@ -830,7 +948,8 @@ public static class ApiServer
     {
         try
         {
-            var header = window.FindControl<Border>("HeaderBar");
+            var header = window.GetVisualDescendants().OfType<Border>()
+                .FirstOrDefault(border => border.Name == "HeaderBar");
             if (header is null) return "{\"ok\":false,\"error\":\"шапка не найдена\"}";
 
             var texts = new List<object>();
@@ -867,13 +986,12 @@ public static class ApiServer
 
             // Контурные значки панели инструментов: владелец, геометрия, отсутствие заливки,
             // толщина обводки и размер. Нужно, чтобы живая проверка не полагалась только на глаз.
-            var toolbar = window.FindControl<ContentControl>("HeaderCenterHost");
             var paths = new List<object>();
             foreach (var shape in header.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>())
             {
                 if (!shape.IsEffectivelyVisible) continue;
-                if (toolbar is null || !shape.GetVisualAncestors().Contains(toolbar)) continue;
                 var ownerButton = shape.GetVisualAncestors().OfType<Button>().FirstOrDefault();
+                if (ownerButton is not null && ownerButton.Classes.Contains("sysBtn")) continue;
                 paths.Add(new
                 {
                     toolbar = true,
@@ -916,6 +1034,8 @@ public static class ApiServer
                          .Where(b => b.Classes.Contains("accessMode")))
             {
                 var device = button.DataContext as DeviceItemViewModel;
+                var icon = button.GetVisualDescendants().OfType<SiaIcon>()
+                    .FirstOrDefault(candidate => candidate.IsEffectivelyVisible);
                 var shape = button.GetVisualDescendants()
                     .OfType<Avalonia.Controls.Shapes.Path>()
                     .FirstOrDefault(p => p.IsEffectivelyVisible);
@@ -958,7 +1078,7 @@ public static class ApiServer
                     device = device?.Name ?? "",
                     full_access = device?.IsFullAccess ?? false,
                     view_only_class = button.Classes.Contains("viewOnly"),
-                    access_icon = (device?.IsFullAccess ?? false) ? "mouse" : ((shape as Control)?.Tag?.ToString() ?? "unknown"),
+                    access_icon = icon?.IconId ?? "unknown",
                     button_w = Math.Round(button.Bounds.Width, 2),
                     button_h = Math.Round(button.Bounds.Height, 2),
                     background = (plate?.Background ?? button.Background)?.ToString() ?? "",
@@ -984,7 +1104,7 @@ public static class ApiServer
                 });
             }
 
-            return JsonSerializer.Serialize(new { ok = true, accent = ThemeManager.Current.Accent, icons });
+            return JsonSerializer.Serialize(new { ok = true, accent = SiaThemeRuntime.Current.Accent, icons });
         }
         catch (Exception ex)
         {

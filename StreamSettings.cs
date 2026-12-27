@@ -9,6 +9,9 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using SiaDeskClient.Ui;
+using SiaGlobe.UI.Kit;
+using SiaGlobe.UI.Kit.Controls;
+using SiaGlobe.UI.Kit.Windows;
 
 namespace SiaDeskClient;
 
@@ -39,8 +42,10 @@ public static class StreamSettings
 /// «Дополнительные настройки» — стандартная форма SiaBlank с разделами «Поток» и «Квадраты».
 /// Поток (FPS, качество/цветность), готовые пресеты и сетка умных квадратов.
 /// Всё применяется сразу, без кнопки «Применить».
-public sealed class StreamSettingsWindow : StandardWindow
+public sealed class StreamSettingsWindow : SiaFrameWindow
 {
+    public Localizer Loc => Localizer.Instance;
+
     private readonly TextBlock _fpsValue;
     private readonly TextBlock _qualityValue;
     private readonly TextBlock _chromaValue;
@@ -56,9 +61,10 @@ public sealed class StreamSettingsWindow : StandardWindow
     private bool _bulkUpdate;
 
     public StreamSettingsWindow()
+        : base(SiaUiBootstrap.Current ?? throw new InvalidOperationException("SiaGlobe.UI.Kit runtime ещё не создан"))
     {
-        SetFormSize(940, 760, 760, 600);
-        ConfigureHeader("settings.stream_window.title", "settings.stream_window.subtitle");
+        Width = 940; Height = 760; MinWidth = 760; MinHeight = 600;
+        SetHeaderKeys("settings.stream_window.title", "settings.stream_window.subtitle");
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         _fpsValue = ValueText();
@@ -139,12 +145,20 @@ public sealed class StreamSettingsWindow : StandardWindow
         _gridCols = cols;
         _gridRows = rows;
         _gridTol = tol;
-        var map = new CheckBox
+        var map = new ToggleSwitch
         {
             Content = Text("settings.stream_window.squares.map", 15),
             IsChecked = squares.Map,
             VerticalAlignment = VerticalAlignment.Center
         };
+        map.Classes.Add("sia");
+        map.OnContent = Loc["switch.on"];
+        map.OffContent = Loc["switch.off"];
+        _languageBindings.Add(() =>
+        {
+            map.OnContent = Loc["switch.on"];
+            map.OffContent = Loc["switch.off"];
+        });
 
         void ApplySquares()
         {
@@ -299,7 +313,7 @@ public sealed class StreamSettingsWindow : StandardWindow
         root.Children.Add(topBar);
         root.Children.Add(tabBar);
         root.Children.Add(pageHost);
-        SetBody(root);
+        Body = root;
 
         Closed += (_, _) =>
         {
@@ -478,9 +492,9 @@ public sealed class StreamSettingsWindow : StandardWindow
         }
     }
 
-    private ThemeCard Card(params Control[] children)
+    private SiaThemeCard Card(params Control[] children)
     {
-        var card = new ThemeCard
+        var card = new SiaThemeCard
         {
             Padding = new Thickness(18, 14, 18, 14),
             Child = Column(10, children)

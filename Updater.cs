@@ -6,6 +6,9 @@ using System.Threading.Tasks;
 
 namespace SiaDeskClient;
 
+/// <summary>Результат ручного запуска SiaUpdater для строки состояния хоста.</summary>
+internal sealed record UpdaterLaunchResult(bool Started, bool Missing, string? Error);
+
 /// Проверка обновлений через SiaUpdater.exe рядом с программой.
 /// Адрес магазина программа НЕ знает и не передаёт: SiaUpdater ищет его сам
 /// (свой адрес в поле «Локальный магазин» → кэш → этот ПК → имя ПК → подсеть),
@@ -24,7 +27,10 @@ internal static class Updater
     }
 
     /// Запустить проверку (silent = не показывать окно, если обновления нет).
-    public static void Start(bool silent)
+    public static void Start(bool silent) => _ = TryStart(silent);
+
+    /// <summary>Запустить SiaUpdater и вернуть результат; вызывающий сам показывает локализованный статус.</summary>
+    public static UpdaterLaunchResult TryStart(bool silent)
     {
         try
         {
@@ -33,7 +39,7 @@ internal static class Updater
             if (!File.Exists(updater))
             {
                 Program.Log("обновление: рядом нет SiaUpdater.exe");
-                return;
+                return new UpdaterLaunchResult(false, true, null);
             }
 
             var exe = Path.GetFileName(Environment.ProcessPath ?? "SiaDeskClient.exe");
@@ -52,16 +58,23 @@ internal static class Updater
 
             Program.Log("обновление: SiaUpdater " + args);
 
-            Process.Start(new ProcessStartInfo(updater, args)
+            Process? process = Process.Start(new ProcessStartInfo(updater, args)
             {
                 WorkingDirectory = dir,
                 UseShellExecute = false,
                 CreateNoWindow = true
             });
+            if (process is null)
+            {
+                Program.Log("обновление: Process.Start вернул null");
+                return new UpdaterLaunchResult(false, false, "Process.Start returned null");
+            }
+            return new UpdaterLaunchResult(true, false, null);
         }
         catch (Exception ex)
         {
             Program.Log("обновление: " + ex.Message);
+            return new UpdaterLaunchResult(false, false, ex.Message);
         }
     }
 }

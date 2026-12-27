@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using System.Text.Json.Nodes;
 using System.Windows.Input;
 using Avalonia;
@@ -12,10 +13,13 @@ using Avalonia.Data;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using SiaDeskClient.Services;
 using SiaDeskClient.Ui;
 using SiaDeskClient.ViewModels;
-using SiaButtonKit;
+using SiaGlobe.UI.Kit.Controls;
+using SiaGlobe.UI.Kit.Icons;
+using SiaGlobe.UI.Kit.Settings;
 using ShapePath = Avalonia.Controls.Shapes.Path;
 
 namespace SiaDeskClient;
@@ -46,7 +50,7 @@ public sealed class ExplorerView : UserControl
     private Button _serverCopy = null!;
     private Button _clientCopy = null!;
     private Button _closeExplorer = null!;
-    private ShapePath? _closeGlyph;
+    private SiaIcon? _closeGlyph;
 
     // Полоса прогресса переноса и подпись к ней — на биндингах модели.
     private readonly ProgressBar _progress;
@@ -79,7 +83,7 @@ public sealed class ExplorerView : UserControl
 
         _progressText = new TextBlock
         {
-            FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
             TextWrapping = TextWrapping.Wrap,
             MaxWidth = 150,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -201,7 +205,7 @@ public sealed class ExplorerView : UserControl
 
         var title = new TextBlock
         {
-            FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
             FontWeight = FontWeight.Bold,
             TextWrapping = TextWrapping.NoWrap,
             VerticalAlignment = VerticalAlignment.Center
@@ -213,7 +217,7 @@ public sealed class ExplorerView : UserControl
         var separator = new TextBlock
         {
             Text = " - ",
-            FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
             FontWeight = FontWeight.Normal,
             TextWrapping = TextWrapping.NoWrap,
             VerticalAlignment = VerticalAlignment.Center
@@ -222,7 +226,7 @@ public sealed class ExplorerView : UserControl
 
         var subtitle = new TextBlock
         {
-            FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
             FontWeight = FontWeight.Normal,
             TextWrapping = TextWrapping.NoWrap,
             VerticalAlignment = VerticalAlignment.Center
@@ -242,7 +246,7 @@ public sealed class ExplorerView : UserControl
 
         var path = new TextBlock
         {
-            FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
             FontWeight = FontWeight.Normal,
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,
@@ -262,7 +266,7 @@ public sealed class ExplorerView : UserControl
 
         var copy = new Button
         {
-            FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
             FontWeight = FontWeight.SemiBold,
             Padding = new Thickness(12, 7),
             Margin = alignRight ? new Thickness(0, 0, 12, 0) : new Thickness(12, 0, 0, 0),
@@ -313,8 +317,8 @@ public sealed class ExplorerView : UserControl
         if (!closeButton) return card;
 
         // Компактная квадратная красная кнопка: фон — FlAlarmBrush темы, белый
-        // векторный ICON-008 из SiaButtonKit, подсказка локализуется на RU/EN/ZH.
-        var side = Math.Max(34, Math.Round(UiFonts.Base * 1.7));
+        // векторный ICON-008 из SiaGlobe.UI.Kit, подсказка локализуется на RU/EN/ZH.
+        var side = Math.Max(34, Math.Round(SiaUiFonts.Base * 1.7));
         var close = new Button
         {
             Width = side,
@@ -330,6 +334,10 @@ public sealed class ExplorerView : UserControl
             Margin = new Thickness(12, 0, 0, 0)
         };
         close.WithClass("explorerClose");
+        close.BorderThickness = new Thickness(0);
+        close.Themed(Button.BackgroundProperty, "FlAlarmBrush");
+        close.Themed(Button.BorderBrushProperty, "FlAlarmBrush");
+        close.Themed(Button.ForegroundProperty, "FlLogoFgBrush");
         Localize(() => ToolTip.SetTip(close, _loc["explorer.close"]));
         close.Click += (_, _) => CloseRequested?.Invoke();
         _closeExplorer = close;
@@ -338,35 +346,15 @@ public sealed class ExplorerView : UserControl
         return card;
     }
 
-    /// <summary>ICON-008: каноническая линейная геометрия SiaButtonKit.Icons.Close.</summary>
+    /// <summary>ICON-008: каноническая линейная геометрия SiaIcon из SiaGlobe.UI.Kit.</summary>
     private Control CloseGlyph(double side)
     {
-        var icon = Icons.Close;
-        var path = new ShapePath
+        var icon = new SiaIcon("ICON-008", Math.Round(side * 0.64), "FlLogoFgBrush")
         {
-            Data = Geometry.Parse(icon.Data),
-            Stroke = Brushes.White,
-            StrokeThickness = icon.StrokeWidth,
-            StrokeLineCap = PenLineCap.Round,
-            StrokeJoin = PenLineJoin.Round,
-            Stretch = Stretch.Uniform,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(icon.StrokeWidth),
             IsHitTestVisible = false
         };
-        var field = new Grid { Width = 24, Height = 24, IsHitTestVisible = false };
-        field.Children.Add(path);
-        _closeGlyph = path;
-        var glyph = Math.Round(side * 0.64);
-        return new Viewbox
-        {
-            Width = glyph,
-            Height = glyph,
-            Stretch = Stretch.Uniform,
-            Child = field,
-            IsHitTestVisible = false
-        };
+        _closeGlyph = icon;
+        return icon;
     }
 
     /// Нижняя панель передачи: слева файлы, в центре объём, справа статус и стоп.
@@ -384,7 +372,7 @@ public sealed class ExplorerView : UserControl
         var fileName = new TextBlock
         {
             TextTrimming = TextTrimming.CharacterEllipsis,
-            FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
             VerticalAlignment = VerticalAlignment.Center
         };
         fileName.Themed(TextBlock.ForegroundProperty, "FlTextBrush");
@@ -392,7 +380,7 @@ public sealed class ExplorerView : UserControl
         var fileTitle = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
         var fileLabel = new TextBlock
         {
-            FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
             FontWeight = FontWeight.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -405,7 +393,7 @@ public sealed class ExplorerView : UserControl
 
         var current = new TextBlock
         {
-            FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 8, 0)
         };
@@ -413,7 +401,7 @@ public sealed class ExplorerView : UserControl
         current.Bind(TextBlock.TextProperty, new Binding(nameof(ClipboardViewModel.FileIndex)));
         var total = new TextBlock
         {
-            FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(8, 0, 0, 0)
@@ -432,7 +420,7 @@ public sealed class ExplorerView : UserControl
         var bytes = new StackPanel { Spacing = 4 };
         var volume = new TextBlock
         {
-            FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
             FontWeight = FontWeight.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -440,7 +428,7 @@ public sealed class ExplorerView : UserControl
         volume.Bind(TextBlock.TextProperty, new Binding(nameof(ClipboardViewModel.FileVolume)));
         var percent = new TextBlock
         {
-            FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -464,7 +452,7 @@ public sealed class ExplorerView : UserControl
         fileBar.Bind(ProgressBar.ValueProperty, new Binding(nameof(ClipboardViewModel.Progress)));
         var totalVolume = new TextBlock
         {
-            FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 0, 0)
@@ -479,16 +467,11 @@ public sealed class ExplorerView : UserControl
 
         // Стоп — опасное действие: контур и значок из FlAlarmBrush, без
         // зашитых в ButtonColors цветов (иначе тема не переключится на лету).
-        var stopGlyph = new ShapePath
+        var stopGlyph = new SiaIcon("ICON-025", 18, "FlAlarmBrush")
         {
-            Data = Geometry.Parse(Icons.Stop),
-            Width = 18,
-            Height = 18,
-            Stretch = Stretch.Uniform,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center
         };
-        stopGlyph.Themed(ShapePath.FillProperty, "FlAlarmBrush");
         var stop = new Button
         {
             Content = stopGlyph,
@@ -543,7 +526,7 @@ public sealed class ExplorerView : UserControl
         var statusText = new TextBlock
         {
             [!TextBlock.TextProperty] = new Binding(nameof(NavPane.StatusText)),
-            FontSize = UiFonts.Base
+            FontSize = SiaUiFonts.Base
         };
         statusText.Themed(TextBlock.ForegroundProperty, "FlMutedBrush");
         var status = new Border
@@ -642,11 +625,11 @@ public sealed class ExplorerView : UserControl
         {
             ["present"] = _closeExplorer is not null,
             ["name"] = "ICON-008",
-            ["source"] = "SiaButtonKit.Icons.Close",
-            ["geometry"] = Icons.Close.Data,
-            ["stroke"] = BrushHex(_closeGlyph?.Stroke),
-            ["stroke_thickness"] = _closeGlyph?.StrokeThickness ?? 0,
-            ["round_cap"] = (_closeGlyph?.StrokeLineCap.ToString() ?? "") == nameof(PenLineCap.Round)
+            ["source"] = "SiaGlobe.UI.Kit.SiaIcon",
+            ["geometry"] = string.Join(" ", SiaIconCatalog.Find("ICON-008")?.Paths ?? Array.Empty<string>()),
+            ["stroke"] = BrushHex(_closeGlyph?.GetVisualDescendants().OfType<ShapePath>().FirstOrDefault()?.Stroke),
+            ["stroke_thickness"] = _closeGlyph?.GetVisualDescendants().OfType<ShapePath>().FirstOrDefault()?.StrokeThickness ?? 0,
+            ["round_cap"] = (_closeGlyph?.GetVisualDescendants().OfType<ShapePath>().FirstOrDefault()?.StrokeLineCap.ToString() ?? "") == nameof(PenLineCap.Round)
         };
         var close = new JsonObject
         {
@@ -672,7 +655,7 @@ public sealed class ExplorerView : UserControl
         {
             ["ok"] = true,
             ["privacy_hidden"] = TileSettings.Mask,
-            ["privacy_icon"] = StandardPrivacyIcons.Code(TileSettings.Mask),
+            ["privacy_icon"] = TileSettings.Mask ? "ICON-004-1" : "ICON-004-2",
             ["legacy_top_service_row"] = false,
             ["header_row"] = new JsonObject { ["server"] = server, ["client"] = client },
             ["gaps"] = gaps,
@@ -707,7 +690,7 @@ public sealed class ExplorerView : UserControl
         {
             DataContext = node,
             [!TextBlock.TextProperty] = new Binding(nameof(NavNode.Name)),
-            FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
             VerticalAlignment = VerticalAlignment.Center
         };
         name.Themed(TextBlock.ForegroundProperty, node.IsFolder ? "FlTextBrush" : "FlMutedBrush");
@@ -741,7 +724,7 @@ public sealed class ExplorerView : UserControl
             var block = new TextBlock
             {
                 Text = text,
-                FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(10, 0, 0, 0)
             };
@@ -756,7 +739,7 @@ public sealed class ExplorerView : UserControl
             var block = new TextBlock
             {
                 Text = text,
-                FontSize = UiFonts.Base,
+                FontSize = SiaUiFonts.Base,
                 Opacity = 0.75,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(10, 0, 0, 0)

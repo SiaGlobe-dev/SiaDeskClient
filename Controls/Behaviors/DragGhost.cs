@@ -8,6 +8,8 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using SiaDeskClient.Services;
 using SiaDeskClient.Ui;
+using SiaGlobe.UI.Kit.Controls;
+using SiaGlobe.UI.Kit.Settings;
 
 namespace SiaDeskClient.Controls.Behaviors;
 
@@ -51,7 +53,7 @@ public static class DragGhost
 
         _text ??= new TextBlock
         {
-            FontSize = UiFonts.Base,
+            FontSize = SiaUiFonts.Base,
             FontWeight = FontWeight.Bold,
             TextWrapping = TextWrapping.Wrap,
             MaxWidth = 260

@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Threading;
 using SiaDeskClient.Ui;
+using SiaGlobe.UI.Kit.Controls;
 
 namespace SiaDeskClient;
 

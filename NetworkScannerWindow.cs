@@ -20,6 +20,9 @@ using Avalonia.Threading;
 using SiaDeskClient.Models;
 using SiaDeskClient.Services;
 using SiaDeskClient.Ui;
+using SiaGlobe.UI.Kit;
+using SiaGlobe.UI.Kit.Controls;
+using SiaGlobe.UI.Kit.Windows;
 
 namespace SiaDeskClient;
 
@@ -29,7 +32,7 @@ namespace SiaDeskClient;
 /// Цвета, радиусы и шрифты приходят только из Fl-токенов активной темы,
 /// подписи — из lang/_parts/scanner.json (Localizer), с живым переключением языка.
 /// </summary>
-public sealed class NetworkScannerWindow : StandardWindow
+public sealed class NetworkScannerWindow : SiaFrameWindow
 {
     // IP · имя · тип · MAC · порты · модель/SN · отклик · производитель.
     private const string ColumnLayout = "130,135,140,130,85,205,65,*";
@@ -80,13 +83,14 @@ public sealed class NetworkScannerWindow : StandardWindow
     private bool _closed;
 
     public NetworkScannerWindow(ILanScanner scanner)
+        : base(SiaUiBootstrap.Current ?? throw new InvalidOperationException("SiaGlobe.UI.Kit runtime ещё не создан"))
     {
         _scanner = scanner;
         _subnet = scanner.SubnetText ?? "";
 
-        SetFormSize(1360, 820, 1100, 600);
+        Width = 1360; Height = 820; MinWidth = 1100; MinHeight = 600;
         WindowState = WindowState.Maximized;
-        ConfigureHeader("scanner.title", "scanner.subtitle");
+        SetHeaderKeys("scanner.title", "scanner.subtitle");
 
         // ---------------------------------------------------------------- верхняя строка
         _subnetLine.FontSize = 15;
@@ -167,7 +171,7 @@ public sealed class NetworkScannerWindow : StandardWindow
         statePanel.Children.Add(_progressSadp);
         statePanel.Children.Add(_status);
 
-        var stateCard = new ThemeCard
+        var stateCard = new SiaThemeCard
         {
             Child = statePanel,
             Margin = new Thickness(0, 0, 0, 12)
@@ -232,7 +236,7 @@ public sealed class NetworkScannerWindow : StandardWindow
         Grid.SetRow(listArea, 2);
         listPanel.Children.Add(listArea);
 
-        var listCard = new ThemeCard { Child = listPanel, Padding = new Thickness(14, 12, 14, 10) };
+        var listCard = new SiaThemeCard { Child = listPanel, Padding = new Thickness(14, 12, 14, 10) };
         listCard.Classes.Add("card");
 
         // ---------------------------------------------------------------- тело формы
@@ -247,7 +251,7 @@ public sealed class NetworkScannerWindow : StandardWindow
         Grid.SetRow(listCard, 2);
         root.Children.Add(listCard);
 
-        SetBody(root);
+        Body = root;
 
         Opened += (_, _) => _ = ScanAsync();
         Closed += (_, _) =>

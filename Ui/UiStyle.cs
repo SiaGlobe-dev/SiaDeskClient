@@ -3,6 +3,7 @@ using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using SiaGlobe.UI.Kit.Controls;
 
 namespace SiaDeskClient.Ui;
 
@@ -12,13 +13,6 @@ namespace SiaDeskClient.Ui;
 /// </summary>
 public static class UiStyle
 {
-    public static T Themed<T>(this T target, AvaloniaProperty property, string resourceKey) where T : AvaloniaObject
-    {
-        if (target is IResourceHost host)
-            target.Bind(property, host.GetResourceObservable(resourceKey));
-        return target;
-    }
-
     public static TextBlock Body(this TextBlock text)
     {
         text.TextWrapping = TextWrapping.Wrap;

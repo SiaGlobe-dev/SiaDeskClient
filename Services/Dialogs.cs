@@ -2,11 +2,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
+using SiaGlobe.UI.Kit.Windows;
 
 namespace SiaDeskClient.Services;
 
@@ -87,8 +89,17 @@ public sealed class AvaloniaDialogService : IDialogService
 
     public void ShowSettings()
     {
-        // Настройки программы — обычная немодальная форма Стандарта №2 SiaBlank.
-        ApplicationSettingsWindow.ShowSingleton(Owner);
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            var shell = desktop.MainWindow as SiaShellWindow
+                        ?? desktop.Windows.OfType<SiaShellWindow>().FirstOrDefault();
+            if (shell is not null)
+            {
+                shell.OpenSettings();
+                return;
+            }
+        }
+        Program.Log("настройки: shell ещё не создан");
     }
 
     public void ShowTileSettings() => new TileSettingsWindow().Show(Owner);

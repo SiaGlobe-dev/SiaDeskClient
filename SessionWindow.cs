@@ -2,54 +2,44 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
-using SiaButtonKit;
 using SiaDeskClient.Services;
 using SiaDeskClient.Ui;
 using SiaDeskClient.ViewModels;
+using SiaGlobe.UI.Kit;
+using SiaGlobe.UI.Kit.Controls;
+using SiaGlobe.UI.Kit.Icons;
+using SiaGlobe.UI.Kit.Windows;
 using Path = Avalonia.Controls.Shapes.Path;
 
 namespace SiaDeskClient;
 
 /// <summary>
-/// Окно сессии по Стандарту №2: шапка SiaBlank от StandardWindow, под ней — строка
+/// Окно сессии по Стандарту №2: шапка SiaFrameWindow, под ней — строка
 /// управления сеансом. Все формы (связь, команды, квадраты, передача, файлы) живут
 /// внутри этого окна; цвета и скругления берутся только из активной темы.
 /// </summary>
-public sealed class SessionWindow : StandardWindow
+public sealed class SessionWindow : SiaFrameWindow
 {
-    private const double StandardHeaderHeight = 56;
+    private const double StandardHeaderHeight = 58;
 
     // Контурные значки Стандарта №1: поле 24×24, stroke-width 1.75, fill="none".
-    // Режим «Только просмотр» использует канонический перечёркнутый ICON-004-1
-    // из Ui/StandardPrivacyIcons.cs (тот же контур, что и в карточках без управления).
-    private const string MouseGlyph =
-        "M12 0a8.4 8.4 0 0 0-8.4 8.4v7.2a8.4 8.4 0 0 0 16.8 0V8.4A8.4 8.4 0 0 0 12 0z M12 4.8v4.8";
-    private const string FolderGlyph =
-        "M22,19a2,2 0 0 1 -2,2H4a2,2 0 0 1 -2,-2V5a2,2 0 0 1 2,-2h5l2,3h9a2,2 0 0 1 2,2z";
-    private const string MonitorGlyph = "M3,5H21V17H3V5 M8,21H16 M12,17V21";
-    private const string TilesGlyph =
-        "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z";
     // Контурный значок инспектора: планшет буфера со строками, поле 24×24.
     private const string InspectorGlyph =
         "M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2 " +
         "M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1H9z M9 12h6 M9 16h6";
-    private const string GearGlyph =
-        "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73" +
-        "l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73" +
-        "l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0" +
-        " 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73" +
-        "l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73" +
-        "l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z";
 
     private readonly Border _grip;
     private Path? _panelTriangle;
@@ -79,6 +69,8 @@ public sealed class SessionWindow : StandardWindow
     };
 
     private Border? _headerBar;
+    private SiaInstanceInfoBar? _instanceBar;
+    internal bool InstanceInfoBarVisible => _instanceBar?.IsVisible == true;
     private readonly Control _sessionBar;
     private Button? _modeButton;
     // Короткий оранжевый жирный отклик «Скопировано» сразу справа от кнопки команд.
@@ -102,6 +94,7 @@ public sealed class SessionWindow : StandardWindow
     private bool _cover;
 
     public SessionWindow(string host, int port, string login, string password, string deviceKey, string access, string deviceName, bool stretch = false)
+        : base(SiaUiBootstrap.Current ?? throw new InvalidOperationException("SiaGlobe.UI.Kit runtime ещё не создан"))
     {
         _hostAddr = host;
         _hostPort = port;
@@ -116,7 +109,7 @@ public sealed class SessionWindow : StandardWindow
         _clipboard.PropertyChanged += OnClipboardPropertyChanged;
 
         // Окно остаётся обычным большим окном Стандарта №2; сеанс открывается развёрнутым.
-        SetFormSize(1440, 900, 1180, 640);
+        Width = 1440; Height = 900; MinWidth = 1180; MinHeight = 640;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowState = WindowState.Maximized;
 
@@ -131,7 +124,9 @@ public sealed class SessionWindow : StandardWindow
         var view = new SessionView(_vm);
         _view = view;
         // В окне активного подключения в тонкой полосе — сразу оба ID.
-        SetInstanceInfoProviders(SessionIdentityText, SessionIdentityCopy);
+        _instanceBar = new SiaInstanceInfoBar(Runtime, this, SessionIdentityText, SessionIdentityCopy,
+            () => TileSettings.ShowInstanceIds);
+        SetTopStrip(_instanceBar);
         _clipService.PassportStateChanged += OnPassportStateChanged;
 
         // У подключения своя настройка «Растягивать кадр»: у каждого ПК по-своему.
@@ -143,7 +138,7 @@ public sealed class SessionWindow : StandardWindow
         // Панель файлов — команда модели, окно только показывает её внутри себя.
         _vm.FilesRequested += ToggleFiles;
 
-        _headerBar = this.FindControl<Border>("HeaderBar");
+        _headerBar = HeaderBorder;
         _sessionBar = BuildSessionBar();
         // Нижняя граница развёрнутой панели сеанса: белая + чёрная линии по 1 px.
         ApplySessionPanelContrastEdge();
@@ -177,7 +172,7 @@ public sealed class SessionWindow : StandardWindow
         root.Children.Add(view);
         root.Children.Add(_grip);
         _root = root;
-        SetBody(root);
+        Body = root;
         SetHeaderCenter(_sessionBar);
         // Справа в шапке — только системные кнопки окна: текстового бейджа режима нет.
 
@@ -189,7 +184,6 @@ public sealed class SessionWindow : StandardWindow
         _registry?.Register(_hostAddr, _hostPort, this);
 
         TileSettings.Changed += RefreshIdentity;
-        SiaSettingsKit.SettingsKit.Changed += OnSettingsChanged;
         Localizer.Instance.PropertyChanged += OnLocalizerChanged;
 
         Closed += (_, _) =>
@@ -197,7 +191,6 @@ public sealed class SessionWindow : StandardWindow
             StopCover();
             _registry?.Unregister(this);
             TileSettings.Changed -= RefreshIdentity;
-            SiaSettingsKit.SettingsKit.Changed -= OnSettingsChanged;
             Localizer.Instance.PropertyChanged -= OnLocalizerChanged;
             _clipService.PassportStateChanged -= OnPassportStateChanged;
             _clipboard.PropertyChanged -= OnClipboardPropertyChanged;
@@ -225,6 +218,24 @@ public sealed class SessionWindow : StandardWindow
         _streamSettings.Show();
     }
 
+    /// <summary>Единое окно настроек ядра открывает его shell-владелец, без второго экземпляра.</summary>
+    private void OpenApplicationSettings()
+    {
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            var shell = desktop.MainWindow as SiaShellWindow
+                        ?? desktop.Windows.OfType<SiaShellWindow>().FirstOrDefault();
+            if (shell is not null)
+            {
+                shell.OpenSettings();
+                return;
+            }
+        }
+        var settings = new SiaSettingsWindow(Runtime);
+        settings.Show(this);
+        settings.Activate();
+    }
+
     // Локальная проверка «Дополнительные настройки → Квадраты» без мышки.
     public void OpenStreamSettingsForTest() => OpenStreamSettings();
     public StreamSettingsWindow? StreamSettingsView => _streamSettings;
@@ -245,41 +256,41 @@ public sealed class SessionWindow : StandardWindow
 
         actions.Children.Add(ModeButton());
 
-        actions.Children.Add(Tool(
-            Icons.Expand,
+        actions.Children.Add(ToolIcon(
+            "ICON-031",
             "session.tool.collapse",
             TogglePanel));
 
         // «Растянуть» — слева от монитора: кадр ложится на всю ширину окна,
         // когда пропорции оставляют поля и мешают работать.
-        _stretchTool = Tool(Icons.Stretch, null, ToggleStretch);
+        _stretchTool = ToolIcon("ICON-032", null, ToggleStretch);
         actions.Children.Add(_stretchTool);
 
-        actions.Children.Add(IconField(MonitorGlyph, "session.tool.monitor_field"));
+        actions.Children.Add(IconField("ICON-030", "session.tool.monitor_field"));
         actions.Children.Add(_monitorHost);
 
-        actions.Children.Add(Tool(
-            FolderGlyph,
+        actions.Children.Add(ToolIcon(
+            "ICON-014",
             "session.tool.folder",
             () => _vm.ShowFilesCommand.Execute(null)));
 
-        actions.Children.Add(Tool(
+        actions.Children.Add(ToolLocal(
             InspectorGlyph,
             "session.tool.inspector",
             () => _clipboard.ToggleInspectorCommand.Execute(null)));
 
-        actions.Children.Add(Tool(
-            TilesGlyph,
+        actions.Children.Add(ToolIcon(
+            "ICON-022",
             "session.tool.tiles",
             OpenStreamSettings));
 
-        actions.Children.Add(Tool(
-            GearGlyph,
+        actions.Children.Add(ToolIcon(
+            "ICON-002",
             "session.tool.gear",
-            () => ApplicationSettingsWindow.ShowSingleton(this)));
+            OpenApplicationSettings));
 
-        var commands = Tool(
-            Icons.Commands,
+        var commands = ToolIcon(
+            "ICON-037",
             "session.tool.commands",
             () => _vm.ShowCommandsCommand.Execute(null));
 
@@ -315,7 +326,15 @@ public sealed class SessionWindow : StandardWindow
     {
         var button = new Button
         {
-            Command = _vm.ToggleControlCommand
+            Command = _vm.ToggleControlCommand,
+            Width = 36,
+            Height = 36,
+            MinHeight = 0,
+            Padding = new Thickness(0),
+            BorderThickness = new Thickness(1.5),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Cursor = new Cursor(StandardCursorType.Hand)
         };
         button.Classes.Add("modeButton");
         ToolTip.SetShowOnDisabled(button, true);
@@ -341,10 +360,12 @@ public sealed class SessionWindow : StandardWindow
             _modeButton.Classes.Remove("viewOnly");
         }
 
-        _modeButton.Content = Glyph(
-            viewOnly ? StandardPrivacyIcons.PathData(true) : MouseGlyph,
-            viewOnly ? "FlLogoFgBrush" : "FlTextBrush",
-            Stretch.None);
+        _modeButton.Content = new SiaIcon(
+            viewOnly ? "ICON-004-1" : "ICON-038", 24,
+            viewOnly ? "FlLogoFgBrush" : "FlTextBrush");
+        _modeButton.Themed(Button.BackgroundProperty, viewOnly ? "FlAccentBrush" : "FlPanelAltBrush");
+        _modeButton.Themed(Button.BorderBrushProperty, viewOnly ? "FlAccentBrush" : "FlLineBrush");
+        _modeButton.Themed(Button.ForegroundProperty, viewOnly ? "FlLogoFgBrush" : "FlTextBrush");
         _modeButton.Cursor = new Cursor(_vm.CanControl ? StandardCursorType.Hand : StandardCursorType.Arrow);
 
         var tipKey = _vm.ControlOn
@@ -354,7 +375,7 @@ public sealed class SessionWindow : StandardWindow
     }
 
     /// Квадратное поле с иконкой — не кнопка: используется для метки монитора.
-    private Border IconField(string data, string tipKey)
+    private Border IconField(string iconId, string tipKey)
     {
         var field = new Border
         {
@@ -363,7 +384,7 @@ public sealed class SessionWindow : StandardWindow
             BorderThickness = new Thickness(1),
             VerticalAlignment = VerticalAlignment.Center,
             Focusable = false,
-            Child = Glyph(data)
+            Child = new SiaIcon(iconId, 24, "FlTextBrush")
         };
         field.Themed(Border.CornerRadiusProperty, "FlButtonRadius");
         field.Themed(Border.BackgroundProperty, "FlPanelAltBrush");
@@ -395,8 +416,18 @@ public sealed class SessionWindow : StandardWindow
         return path;
     }
 
-    /// Кнопка строки сеанса по стилю SiaBlank: ghost-подложка из темы, контурный значок.
-    private Button Tool(string data, string? tipKey, Action click)
+    private Button ToolIcon(string iconId, string? tipKey, Action click)
+    {
+        return MakeTool(new SiaIcon(iconId, 24, "FlTextBrush"), tipKey, click);
+    }
+
+    private Button ToolLocal(string data, string? tipKey, Action click)
+    {
+        return MakeTool(Glyph(data), tipKey, click);
+    }
+
+    /// Кнопка строки сеанса по стилю ядра: ghost-подложка из темы, канонический SiaIcon.
+    private Button MakeTool(Control content, string? tipKey, Action click)
     {
         var button = new Button
         {
@@ -407,7 +438,7 @@ public sealed class SessionWindow : StandardWindow
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
             Cursor = new Cursor(StandardCursorType.Hand),
-            Content = Glyph(data)
+            Content = content
         };
         button.Classes.Add("ghost");
         button.Click += (_, _) => click();
@@ -469,6 +500,8 @@ public sealed class SessionWindow : StandardWindow
         SetHeaderLiteral(WindowTitle(), WindowSubtitle());
         RefreshInstanceInfo();
     }
+
+    private void RefreshInstanceInfo() => _instanceBar?.Refresh();
 
     private void OnPassportStateChanged() => Dispatcher.UIThread.Post(RefreshInstanceInfo);
 
@@ -622,8 +655,9 @@ public sealed class SessionWindow : StandardWindow
     }
 
     /// <summary>Настройки поменяли — открытый проводник пересобираем с новым шрифтом.</summary>
-    private void OnSettingsChanged(SiaSettingsKit.UiSettings ui)
+    protected override void OnRuntimeChanged()
     {
+        base.OnRuntimeChanged();
         Dispatcher.UIThread.Post(() =>
         {
             if (_files is not { IsVisible: true } || _root is null) return;
@@ -663,31 +697,49 @@ public sealed class SessionWindow : StandardWindow
     {
         var title = System.Text.Json.JsonSerializer.Serialize(_vm.ControlTitle);
         var viewOnly = !_vm.ControlOn;
-        var icon = System.Text.Json.JsonSerializer.Serialize(viewOnly ? StandardPrivacyIcons.HiddenCode : "mouse");
-        var iconGeometry = (_modeButton?.Content as Path)?.Data?.Bounds ?? default;
-        var expected = StandardPrivacyIcons.Geometry(true).Bounds;
-        bool geometryMatches = viewOnly && (_modeButton?.Content as Path)?.Data is not null
-            && Math.Abs(iconGeometry.X - expected.X) < 0.01
-            && Math.Abs(iconGeometry.Y - expected.Y) < 0.01
-            && Math.Abs(iconGeometry.Width - expected.Width) < 0.01
-            && Math.Abs(iconGeometry.Height - expected.Height) < 0.01;
+        var modeIcon = _modeButton?.Content as SiaIcon;
+        var iconId = modeIcon?.IconId ?? (viewOnly ? "ICON-004-1" : "ICON-038");
+        var icon = System.Text.Json.JsonSerializer.Serialize(iconId);
+        bool geometryMatches = viewOnly && IconGeometryMatches(modeIcon, "ICON-004-1");
+        var iconPaths = modeIcon?.GetVisualDescendants().OfType<Path>().ToList() ?? new List<Path>();
         var tip = System.Text.Json.JsonSerializer.Serialize(
             _modeButton is null ? "" : ToolTip.GetTip(_modeButton)?.ToString() ?? "");
         var background = System.Text.Json.JsonSerializer.Serialize(
             _modeButton?.Background?.ToString() ?? "");
         var iconStroke = System.Text.Json.JsonSerializer.Serialize(
-            (_modeButton?.Content as Path)?.Stroke?.ToString() ?? "");
+            iconPaths.FirstOrDefault()?.Stroke?.ToString() ?? "");
         return "{\"ok\":true,\"can_control\":" + (_vm.CanControl ? "true" : "false") +
                ",\"control_on\":" + (_vm.ControlOn ? "true" : "false") +
                ",\"button_icon\":" + icon +
                ",\"geometry_matches_icon004_1\":" + (geometryMatches ? "true" : "false") +
-               ",\"icon_stroke_thickness\":" + ((_modeButton?.Content as Path)?.StrokeThickness ?? 0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) +
-               ",\"icon_size\":" + ((_modeButton?.Content as Path)?.Width ?? 0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) +
+               ",\"icon_stroke_thickness\":" + (iconPaths.FirstOrDefault()?.StrokeThickness ?? 0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) +
+               ",\"icon_size\":" + (modeIcon?.Width ?? 0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) +
                ",\"view_only_class\":" + (_modeButton?.Classes.Contains("viewOnly") == true ? "true" : "false") +
                ",\"background\":" + background +
                ",\"icon_stroke\":" + iconStroke +
                ",\"tooltip\":" + tip +
                ",\"title\":" + title + "}";
+    }
+
+    private static bool IconGeometryMatches(SiaIcon? icon, string code)
+    {
+        if (icon is null) return false;
+        SiaIconSpec? spec = SiaIconCatalog.Find(code);
+        if (spec is null) return false;
+        var actual = icon.GetVisualDescendants().OfType<Path>()
+            .Select(path => path.Data?.Bounds ?? default).Where(bounds => bounds.Width > 0 || bounds.Height > 0).ToList();
+        if (actual.Count != spec.Paths.Length) return false;
+        for (int i = 0; i < actual.Count; i++)
+        {
+            Rect expected;
+            try { expected = Geometry.Parse(spec.Paths[i]).Bounds; }
+            catch { return false; }
+            if (Math.Abs(actual[i].X - expected.X) > 0.01
+                || Math.Abs(actual[i].Y - expected.Y) > 0.01
+                || Math.Abs(actual[i].Width - expected.Width) > 0.01
+                || Math.Abs(actual[i].Height - expected.Height) > 0.01) return false;
+        }
+        return true;
     }
 
     /// Состояние панели файлов для проверки через API.
