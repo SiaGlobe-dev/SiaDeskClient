@@ -40,8 +40,7 @@ public sealed class ConnectionForm : SiaFrameWindow
     private readonly TextBox _login = new();
     private readonly TextBox _password = new() { PasswordChar = '•' };
     private readonly TextBox _key = new();
-    private readonly Button _maskButton = new();
-    private readonly SiaIcon _maskIcon = new("ICON-004-1", 24, "FlAccentBrush");
+    private readonly SiaPrivacyToggle _privacyToggle;
     private readonly Button _clearKey = new();
     private readonly Grid _keyInput = new();
     private readonly StackPanel _buttons = new();
@@ -143,16 +142,13 @@ public sealed class ConnectionForm : SiaFrameWindow
         _keyInput.Children.Add(_clearKey);
         _key.TextChanged += (_, _) => OnDeviceKeyTextChanged();
 
-        // Тот же глазик стандарта, что в главном окне: одна кнопка с парными
-        // состояниями ICON-004-1 (данные скрыты) ↔ ICON-004-2 (показаны).
-        _maskButton.Content = _maskIcon;
-        _maskButton.Classes.Add("headerIcon");
-        _maskButton.Classes.Add("maskToggle");
-        _maskButton.VerticalAlignment = VerticalAlignment.Center;
-        _maskButton.Click += (_, _) => ToggleMask();
-        SetHeaderRight(_maskButton);
+        // Штатный глазик приватности SiaGlobe.UI.Standard: справа в шапке, одна опция showSensitive.
+        _privacyToggle = new SiaPrivacyToggle(Runtime);
+        SetHeaderRight(_privacyToggle);
 
         SetHeaderKeys(_id.Length > 0 ? "connection.edit_title" : "connection.new_title", null);
+        // Форма редактирования: главное действие «Сохранить» — в шапке (ICON-042), отмена — системный ×.
+        SetHeaderPrimaryAction("ICON-042", "connection.save_button", Save);
         Width = 940; Height = 820; MinWidth = 720; MinHeight = 560;
         RefreshAccessChoices("full");
         ApplyPlaceholders();
@@ -215,14 +211,6 @@ public sealed class ConnectionForm : SiaFrameWindow
         RegisterButton(check, "connection.check_button");
         check.Click += async (_, _) => await CheckAsync();
 
-        var cancel = new Button { Content = Loc["connection.cancel_button"] }.Ghost();
-        RegisterButton(cancel, "connection.cancel_button");
-        cancel.Click += (_, _) => Close();
-
-        var save = new Button { Content = Loc["connection.save_button"] }.Primary();
-        RegisterButton(save, "connection.save_button");
-        save.Click += (_, _) => Save();
-
         // Удаление настройки — только у существующего подключения, слева от остальных
         // кнопок: у нового удалять нечего.
         if (_id.Length > 0)
@@ -238,8 +226,6 @@ public sealed class ConnectionForm : SiaFrameWindow
         }
 
         _buttons.Children.Add(check);
-        _buttons.Children.Add(cancel);
-        _buttons.Children.Add(save);
 
         _scroll.Content = panel;
         _scroll.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -274,6 +260,7 @@ public sealed class ConnectionForm : SiaFrameWindow
         {
             Localizer.Instance.PropertyChanged -= OnLocalizerChanged;
             TileSettings.Changed -= OnPrivacyChanged;
+            try { _privacyToggle.Dispose(); } catch { }
         };
 
         FillFolders(_startFolderId);
@@ -426,12 +413,12 @@ public sealed class ConnectionForm : SiaFrameWindow
             ["privacy"] = new JsonObject
             {
                 ["masked"] = TileSettings.Mask,
-                ["button_visible"] = _maskButton.IsEffectivelyVisible,
-                ["button_width"] = Math.Round(_maskButton.Bounds.Width, 2),
-                ["button_height"] = Math.Round(_maskButton.Bounds.Height, 2),
-                ["icon_code"] = TileSettings.Mask ? "ICON-004-1" : "ICON-004-2",
-                ["icon_key"] = TileSettings.Mask ? "privacy" : "eye",
-                ["tooltip"] = ToolTip.GetTip(_maskButton)?.ToString() ?? "",
+                ["button_visible"] = _privacyToggle.IsEffectivelyVisible,
+                ["button_width"] = Math.Round(_privacyToggle.Bounds.Width, 2),
+                ["button_height"] = Math.Round(_privacyToggle.Bounds.Height, 2),
+                ["icon_code"] = _privacyToggle.IsHidden ? "ICON-004-1" : "ICON-004-2",
+                ["icon_key"] = _privacyToggle.IsHidden ? "privacy" : "eye",
+                ["tooltip"] = ToolTip.GetTip(_privacyToggle)?.ToString() ?? "",
                 ["host_shown_as_mask"] = _realHost.Length > 0 && _host.Text != _realHost,
                 ["host_readonly"] = _host.IsReadOnly,
                 ["port_readonly"] = _port.IsReadOnly,
@@ -497,25 +484,6 @@ public sealed class ConnectionForm : SiaFrameWindow
         RefreshKeyClearVisibility();
     }
 
-    /// <summary>Тот же переключатель, что у глазика главного окна: общий TileSettings.Mask.</summary>
-    private void ToggleMask()
-    {
-        TileSettings.Mask = !TileSettings.Mask;
-        TileSettings.Save();
-        TileSettings.Changed?.Invoke();
-        Program.Log("форма подключения: маска IP = " + (TileSettings.Mask ? "вкл" : "выкл"));
-    }
-
-    /// <summary>Пара ICON-004-1 ↔ ICON-004-2, активная тематическая подложка и парный tooltip.</summary>
-    private void UpdateMaskButton()
-    {
-        bool hidden = TileSettings.Mask;
-        _maskButton.Classes.Set("active", hidden);
-        _maskIcon.IconId = hidden ? "ICON-004-1" : "ICON-004-2";
-        _maskIcon.ColorKey = hidden ? "FlAccentBrush" : "FlHeaderTextBrush";
-        ToolTip.SetTip(_maskButton, Loc[hidden ? "main.privacy_show_tip" : "main.privacy_hide_tip"]);
-    }
-
     /// <summary>Глазик переключили здесь или в главном окне — поля и значок меняются сразу.
     /// При скрытии сохраняем только что введённые реальные значения, при показе
     /// возвращаем их в поля; маскированные звёздочки никогда не попадают в книгу.</summary>
@@ -549,7 +517,6 @@ public sealed class ConnectionForm : SiaFrameWindow
         _host.IsReadOnly = masked;
         _port.IsReadOnly = masked;
         _login.IsReadOnly = masked;
-        UpdateMaskButton();
     }
 
     private void OnLocalizerChanged(object? sender, PropertyChangedEventArgs e)
@@ -566,7 +533,6 @@ public sealed class ConnectionForm : SiaFrameWindow
         _stretch.OnContent = Loc["switch.on"];
         _stretch.OffContent = Loc["switch.off"];
         ApplyPlaceholders();
-        UpdateMaskButton();
         RefreshStatus();
 
         var folderId = SelectedFolderChoice().Id;

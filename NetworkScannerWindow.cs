@@ -60,6 +60,7 @@ public sealed class NetworkScannerWindow : SiaFrameWindow
     }
 
     private readonly ILanScanner _scanner;
+    private readonly SiaPrivacyToggle _privacyToggle;
     private readonly string _subnet;
     private readonly ObservableCollection<LanHost> _hosts = new();
     private readonly ListBox _list = new();
@@ -91,6 +92,8 @@ public sealed class NetworkScannerWindow : SiaFrameWindow
         Width = 1360; Height = 820; MinWidth = 1100; MinHeight = 600;
         WindowState = WindowState.Maximized;
         SetHeaderKeys("scanner.title", "scanner.subtitle");
+        _privacyToggle = new SiaPrivacyToggle(Runtime);
+        SetHeaderRight(_privacyToggle);
 
         // ---------------------------------------------------------------- верхняя строка
         _subnetLine.FontSize = 15;
@@ -259,6 +262,7 @@ public sealed class NetworkScannerWindow : SiaFrameWindow
             _closed = true;
             Localizer.Instance.PropertyChanged -= OnLocalizerChanged;
             TileSettings.Changed -= OnPrivacyChanged;
+            try { _privacyToggle.Dispose(); } catch { }
             Stop();
         };
         Localizer.Instance.PropertyChanged += OnLocalizerChanged;

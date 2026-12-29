@@ -116,20 +116,14 @@
   </UserControl.DataTemplates>
 
   <Grid RowDefinitions="Auto,*">
-    <!-- Прикладная строка IP и приватности: системная шапка принадлежит ядру. -->
+    <!-- Прикладная строка IP: системная шапка и глазик приватности принадлежат ядру. -->
     <Border Grid.Row="0" Background="{DynamicResource FlPanelBrush}"
             BorderBrush="{DynamicResource FlLineBrush}" BorderThickness="0,0,0,1"
             Padding="14,3,8,3">
-      <Grid ColumnDefinitions="*,Auto">
-        <ctrl:BlurText Text="{Binding IpLine}" BlurRadius="{Binding HeaderIpBlur}"
-                       MaxWidth="640" TextTrimming="CharacterEllipsis" FontSize="14" FontWeight="SemiBold"
-                       Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"
-                       HorizontalAlignment="Left"/>
-        <Button x:Name="MaskButton" Grid.Column="1" Classes="headerIcon maskToggle"
-                Click="OnMaskClick" VerticalAlignment="Center" Margin="0,0,4,0">
-          <kit:SiaIcon x:Name="MaskIcon" IconId="ICON-004-1" IconSize="24" ColorKey="FlAccentBrush"/>
-        </Button>
-      </Grid>
+      <ctrl:BlurText Text="{Binding IpLine}" BlurRadius="{Binding HeaderIpBlur}"
+                     MaxWidth="640" TextTrimming="CharacterEllipsis" FontSize="14" FontWeight="SemiBold"
+                     Foreground="{DynamicResource FlMutedBrush}" VerticalAlignment="Center"
+                     HorizontalAlignment="Left"/>
     </Border>
 
     <Grid Grid.Row="1" ColumnDefinitions="Auto,*">

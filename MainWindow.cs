@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Shapes;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -28,6 +29,7 @@ public sealed class MainWindow : SiaShellWindow
     private readonly MainViewModel _vm;
     private readonly MainBodyView _body;
     private readonly SiaInstanceInfoBar? _instanceBar;
+    private readonly SiaPrivacyToggle _privacyToggle;
     private TrayIcon? _tray;
     private TrayIcons? _trayIcons;
     private NativeMenuItem? _trayOpen;
@@ -67,6 +69,9 @@ public sealed class MainWindow : SiaShellWindow
             () => AppInfo.InstanceId,
             () => TileSettings.ShowInstanceIds);
         SetTopStrip(_instanceBar);
+        _privacyToggle = new SiaPrivacyToggle(Runtime);
+        SetHeaderRight(_privacyToggle);
+        TileSettings.Changed += OnTileSettingsChanged;
 
         _vm.Tiles.CollectionChanged += (_, _) => TileDropBehavior.EnableEverywhere(this);
 
@@ -89,7 +94,9 @@ public sealed class MainWindow : SiaShellWindow
         };
         Closed += (_, _) =>
         {
+            TileSettings.Changed -= OnTileSettingsChanged;
             _body.Detach();
+            try { _privacyToggle.Dispose(); } catch { }
             _tray?.Dispose();
             _tray = null;
         };
@@ -108,19 +115,81 @@ public sealed class MainWindow : SiaShellWindow
     protected override void OnRuntimeChanged()
     {
         base.OnRuntimeChanged();
+        ClientPrivacy.SyncMaskFromRuntime(Runtime);
         UpdateTrayLocalization();
         ApplyAppIcon();
     }
+
+    private void OnTileSettingsChanged() => ClientPrivacy.SyncOptionFromMask(Runtime);
 
     // ---------------------------------------------------------------- маска и ID
 
     public bool SetMaskForTest(bool masked)
     {
-        _body.SetMask(masked);
+        ClientPrivacy.SetMasked(Runtime, masked);
+        ClientPrivacy.SyncMaskFromRuntime(Runtime);
         return TileSettings.Mask;
     }
 
-    public string MaskVisualStateJson() => _body.MaskVisualStateJson();
+    public string MaskVisualStateJson()
+    {
+        bool hidden = ClientPrivacy.Hidden(Runtime);
+        string code = hidden ? "ICON-004-1" : "ICON-004-2";
+        var icon = _privacyToggle.Content as SiaIcon;
+        var paths = icon?.GetVisualDescendants().OfType<Path>().ToList() ?? new List<Path>();
+        var bounds = paths.Select(path => path.Data?.Bounds ?? default)
+            .Where(b => b.Width > 0 || b.Height > 0).ToList();
+        string geometry = bounds.Count == 0
+            ? ""
+            : string.Join("; ", bounds.Select(b => b.ToString()));
+        var spec = SiaIconCatalog.Find(code);
+        string expected = spec is not null
+            ? string.Join("; ", BoundsOf(spec.Paths).Select(b => b.ToString()))
+            : "";
+        bool matches = spec is not null && bounds.Count == spec.Paths.Length;
+        if (matches)
+        {
+            var expectedBounds = BoundsOf(spec!.Paths);
+            for (int i = 0; i < bounds.Count; i++)
+            {
+                if (Math.Abs(bounds[i].X - expectedBounds[i].X) > 0.01 ||
+                    Math.Abs(bounds[i].Y - expectedBounds[i].Y) > 0.01 ||
+                    Math.Abs(bounds[i].Width - expectedBounds[i].Width) > 0.01 ||
+                    Math.Abs(bounds[i].Height - expectedBounds[i].Height) > 0.01)
+                {
+                    matches = false;
+                    break;
+                }
+            }
+        }
+        return JsonSerializer.Serialize(new
+        {
+            ok = true,
+            mask = hidden,
+            icon_code = code,
+            icon_key = hidden ? "privacy" : "eye",
+            tooltip = ToolTip.GetTip(_privacyToggle)?.ToString() ?? "",
+            geometry,
+            expected_geometry = expected,
+            geometry_matches = matches,
+            stroke = paths.FirstOrDefault()?.Stroke?.ToString() ?? "",
+            stroke_thickness = paths.FirstOrDefault()?.StrokeThickness ?? 0,
+            width = icon?.Width ?? 0,
+            height = icon?.Height ?? 0,
+            active = _privacyToggle.IsHidden
+        });
+    }
+
+    private static List<Rect> BoundsOf(IEnumerable<string> paths)
+    {
+        var result = new List<Rect>();
+        foreach (string path in paths)
+        {
+            try { result.Add(Geometry.Parse(path).Bounds); }
+            catch { }
+        }
+        return result;
+    }
 
     private static bool ShowInstanceIds(SiaUiRuntime runtime)
     {

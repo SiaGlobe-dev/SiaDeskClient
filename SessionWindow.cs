@@ -42,6 +42,7 @@ public sealed class SessionWindow : SiaFrameWindow
         "M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1H9z M9 12h6 M9 16h6";
 
     private readonly Border _grip;
+    private readonly SiaPrivacyToggle _privacyToggle;
     private Path? _panelTriangle;
     private Border? _panelEdgeLight;
     private Border? _panelEdgeDark;
@@ -174,7 +175,9 @@ public sealed class SessionWindow : SiaFrameWindow
         _root = root;
         Body = root;
         SetHeaderCenter(_sessionBar);
-        // Справа в шапке — только системные кнопки окна: текстового бейджа режима нет.
+        // Справа в шапке — штатный глазик приватности и системные кнопки окна.
+        _privacyToggle = new SiaPrivacyToggle(Runtime);
+        SetHeaderRight(_privacyToggle);
 
         _vm.MonitorButtons.CollectionChanged += (_, _) => RebuildMonitorButtons();
         _vm.PropertyChanged += OnViewModelPropertyChanged;
@@ -196,6 +199,7 @@ public sealed class SessionWindow : SiaFrameWindow
             _clipboard.PropertyChanged -= OnClipboardPropertyChanged;
             _vm.Dispose();
             _streamSettings?.Close();
+            try { _privacyToggle.Dispose(); } catch { }
         };
 
         // Первичная раскладка подписей и подсказок — уже на нужном языке.

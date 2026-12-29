@@ -3,27 +3,91 @@
   "id": "SiaDeskClient",
   "lang": "zh",
   "title": "SiaDeskClient — 远程桌面与 JSON 护照剪贴板传输",
-  "summary": "Windows 版 SiaDesk 远程客户端：地址簿、远程画面与输入。阶段 1–2 的剪贴板在复制时只发送轻量 JSON 护照；在目标文件夹按 Ctrl+V 后，文件和文件夹以 256 KiB 分块流式传输并校验 SHA-256。内置检查器和独立接收浮窗在程序最小化时仍然可见。",
+  "summary": "Windows 版 SiaDesk 远程客户端：地址簿、远程画面与输入。阶段 1–2 的剪贴板在复制时只发送轻量 JSON 护照；在目标文件夹按 Ctrl+V 后，文件和文件夹以 256 KiB 分块流式传输并校验 SHA-256。内置检查器和独立接收浮窗在程序最小化时仍然可见。 界面遵循 SiaGlobe.UI.Standard，基于 SiaGlobe.UI.Kit 内核：四套主题（LUMA-1、VECTRA-9、KIBER-7、QUBIT-11），标题栏中的语言和主题下拉列表，隐私眼睛按钮与通用设置。",
   "description": [
-    {"title": "阶段 1 — 复制不传文件字节", "text": "Ctrl+C 生成 sia.passport/1，包含名称、相对路径、大小和 SHA-256。服务只保留一个最新活动护照和递增修订号。"},
-    {"title": "真实 JSON 文件，普通 Ctrl+V", "text": "接收方保存 <UnixTime>-<GUID>.json，并把该文件放入 Windows 剪贴板。资源管理器自行把它粘贴到所选文件夹，无鼠标钩子和右键副作用。"},
-    {"title": "阶段 2 — 粘贴触发传输", "text": "在具体目标文件夹按 Ctrl+V 后，接收方向发送方请求真实数据。文件按 256 KiB 分块发送，校验大小和 SHA-256 后写入准确目标；JSON 护照保留在旁边。"},
-    {"title": "检查器与外部浮窗", "text": "剪贴板检查器显示客户端、服务器、服务 ID、活动 JSON、事件日志和进度。接收服务器文件时，独立置顶浮窗在客户端最小化时仍显示传输进度，完成后自动隐藏。"},
-    {"title": "重复与同名冲突", "text": "校验相同的文件不会重复下载。同名但内容不同的文件不会被覆盖，新文件保存为 名称 (2).ext。文本和 PNG 会恢复为真实剪贴板内容。"}
+    {
+      "title": "阶段 1 — 复制不传文件字节",
+      "text": "Ctrl+C 生成 sia.passport/1，包含名称、相对路径、大小和 SHA-256。服务只保留一个最新活动护照和递增修订号。"
+    },
+    {
+      "title": "真实 JSON 文件，普通 Ctrl+V",
+      "text": "接收方保存 <UnixTime>-<GUID>.json，并把该文件放入 Windows 剪贴板。资源管理器自行把它粘贴到所选文件夹，无鼠标钩子和右键副作用。"
+    },
+    {
+      "title": "阶段 2 — 粘贴触发传输",
+      "text": "在具体目标文件夹按 Ctrl+V 后，接收方向发送方请求真实数据。文件按 256 KiB 分块发送，校验大小和 SHA-256 后写入准确目标；JSON 护照保留在旁边。"
+    },
+    {
+      "title": "检查器与外部浮窗",
+      "text": "剪贴板检查器显示客户端、服务器、服务 ID、活动 JSON、事件日志和进度。接收服务器文件时，独立置顶浮窗在客户端最小化时仍显示传输进度，完成后自动隐藏。"
+    },
+    {
+      "title": "重复与同名冲突",
+      "text": "校验相同的文件不会重复下载。同名但内容不同的文件不会被覆盖，新文件保存为 名称 (2).ext。文本和 PNG 会恢复为真实剪贴板内容。"
+    },
+    {
+      "title": "标准表单",
+      "text": "主窗口、连接表单、会话、网络扫描器和设置均基于 SiaShellWindow、SiaFrameWindow 与 SiaSectionsSettingsWindow。语言和主题通过下拉列表选择；标题栏右侧的隐私眼睛与共享设置 showSensitive 绑定；“更多设置”采用单一滚动的宽卡片，没有选项卡和“完成”按钮。"
+    }
   ],
   "features": [
-    {"title": "三种语言", "text": "RU、EN、ZH 无需重启即可切换，词典位于 lang/*.json。"},
-    {"title": "三套主题", "text": "LUMA-1 暖色，VECTRA-9 深色 HUD，KIBER-7 明亮教学主题。"},
-    {"title": "元数据护照", "text": "单一活动插槽和修订号；只有粘贴后才传字节。"},
-    {"title": "256 KiB 流式传输", "text": "嵌套与空文件夹、空文件、冲突后缀、重复粘贴不产生重复文件。"},
-    {"title": "文本与图片", "text": "校验后恢复到真正的 Windows 剪贴板；PNG 同时提供 CF_DIB。"},
-    {"title": "实例 ID", "text": "标题下方细条中的等宽 ID 和复制按钮；会话中显示双方 ID。"},
-    {"title": "地址簿与远程画面", "text": "文件夹与电脑磁贴、网络扫描器、远程屏幕、鼠标和键盘。"},
-    {"title": "隐私与品牌", "text": "IP 遮罩、DPAPI 密码、主题托盘与 Sc 标志。"}
+    {
+      "title": "三种语言",
+      "text": "RU、EN、ZH 无需重启即可通过标题栏下拉列表切换，词典位于 lang/*.json。"
+    },
+    {
+      "title": "四套主题",
+      "text": "LUMA-1 暖色，VECTRA-9 深色 HUD，KIBER-7 明亮教学主题，QUBIT-11 深蓝工程主题；在标题栏列表中选择。"
+    },
+    {
+      "title": "元数据护照",
+      "text": "单一活动插槽和修订号；只有粘贴后才传字节。"
+    },
+    {
+      "title": "256 KiB 流式传输",
+      "text": "嵌套与空文件夹、空文件、冲突后缀、重复粘贴不产生重复文件。"
+    },
+    {
+      "title": "文本与图片",
+      "text": "校验后恢复到真正的 Windows 剪贴板；PNG 同时提供 CF_DIB。"
+    },
+    {
+      "title": "实例 ID",
+      "text": "标题下方细条中的等宽 ID 和复制按钮；会话中显示双方 ID。"
+    },
+    {
+      "title": "地址簿与远程画面",
+      "text": "文件夹与电脑磁贴、网络扫描器、远程屏幕、鼠标和键盘。"
+    },
+    {
+      "title": "隐私眼睛与 showSensitive",
+      "text": "标题栏右侧的标准 ICON-004-1 / ICON-004-2 眼睛按钮用掩码隐藏 IP、端口和名称；通用设置中也有“显示敏感数据”开关。DPAPI 密码、主题托盘与 Sc 标志。"
+    }
   ],
   "themes": [
-    {"id": "luma-1", "title": "LUMA-1", "preview": "preview-luma-1.webp", "screen": "screen-luma-1.png"},
-    {"id": "vectra-9", "title": "VECTRA-9", "preview": "preview-vectra-9.webp", "screen": "screen-vectra-9.png"},
-    {"id": "kiber-7", "title": "KIBER-7", "preview": "preview-kiber-7.webp", "screen": "screen-kiber-7.png"}
+    {
+      "id": "luma-1",
+      "title": "LUMA-1",
+      "preview": "preview-luma-1.webp",
+      "screen": "screen-luma-1.png"
+    },
+    {
+      "id": "vectra-9",
+      "title": "VECTRA-9",
+      "preview": "preview-vectra-9.webp",
+      "screen": "screen-vectra-9.png"
+    },
+    {
+      "id": "kiber-7",
+      "title": "KIBER-7",
+      "preview": "preview-kiber-7.webp",
+      "screen": "screen-kiber-7.png"
+    },
+    {
+      "id": "qubit-11",
+      "title": "QUBIT-11",
+      "preview": "preview-qubit-11.webp",
+      "screen": "screen-qubit-11.png"
+    }
   ]
 }

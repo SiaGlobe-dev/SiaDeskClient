@@ -54,6 +54,8 @@ public partial class App : Application
                 var host = new ClientProgramHost();
                 SiaUiRuntime runtime = SiaUiBootstrap.Use(descriptor, host, statePath, Path.Combine(baseDir, "config.json"));
                 ClientUiMigration.Apply(runtime, wasCanonical);
+                ClientPrivacy.EnsureOption(runtime);
+                ClientPrivacy.SyncMaskFromRuntime(runtime);
                 runtime.ApplyToApplication();
 
                 var vm = Program.Services!.GetRequiredService<MainViewModel>();

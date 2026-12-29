@@ -172,12 +172,13 @@ public sealed class TileSettingsWindow : SiaSectionsSettingsWindow
                 Options = new[]
                 {
                     SiaOptionRow.Toggle(
-                        "mask", "settings.tile_window.tiles.mask",
-                        () => TileSettings.Mask,
-                        on =>
+                        "mask", "settings.show_sensitive",
+                        () => !TileSettings.Mask,
+                        shown =>
                         {
-                            TileSettings.Mask = on;
+                            TileSettings.Mask = !shown;
                             TileSettings.Save();
+                            ClientPrivacy.SyncOptionFromMask(Runtime);
                             RefreshBookChrome();
                             RefreshPrivatePaths();
                             RefreshPreview();
@@ -261,6 +262,18 @@ public sealed class TileSettingsWindow : SiaSectionsSettingsWindow
         RefreshPreview();
     }
 
+    /// Язык/тема/опции пришли из runtime: строки ядра уже обновлены, синхронизируем
+    /// положительный showSensitive с доменной маской и живой предпросмотр.
+    protected override void OnRuntimeChanged()
+    {
+        base.OnRuntimeChanged();
+        ClientPrivacy.SyncMaskFromRuntime(Runtime);
+        if (_bookHint is null || _bookState is null) return;
+        RefreshBookChrome();
+        RefreshPrivatePaths();
+        RefreshPreview();
+    }
+
     // Живая диагностика без мышки: штатный ToggleSwitch.sia и общий свиток карточек.
     public void SetShowFolderNameForTest(bool on) => _showFolderName.IsChecked = on;
 
@@ -335,6 +348,7 @@ public sealed class TileSettingsWindow : SiaSectionsSettingsWindow
                 show_buttons = TileSettings.ShowButtons,
                 folder = main?.ShowFolderName ?? TileSettings.ShowFolderName,
                 mask = TileSettings.Mask,
+                show_sensitive = !TileSettings.Mask,
                 ip_blur = TileSettings.IpBlur,
                 port_blur = TileSettings.PortBlur,
                 header_blur = TileSettings.HeaderIpBlur,

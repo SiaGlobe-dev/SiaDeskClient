@@ -4,6 +4,8 @@
 
 > Актуальная UI-архитектура: `README.md` (SiaGlobe.UI.Kit, `ui.manifest.json`, `SiaShellWindow`/`SiaFrameWindow`, `SiaSettingsWindow`/`SiaSectionsSettingsWindow`, `SiaThemeCard.IsSelected`, `SiaUiRuntime`). Разделы ниже с прежними локальными оболочками оставлены как исторический контекст предметной логики.
 
+**Действующее с 0.1.461 (28.12.2026):** главное окно — `SiaShellWindow`; вспомогательные формы (`ConnectionForm`, `NetworkScannerWindow`, `SessionWindow`, диалоги) — `SiaFrameWindow`; прикладные настройки (`TileSettingsWindow`, `StreamSettingsWindow`) — `SiaSectionsSettingsWindow` с декларативными карточками без вкладок и «Готово». Темы и языки в шапке — выпадающие списки (`presentation: list`). Приватность — штатный `SiaPrivacyToggle` справа в шапке главного окна, формы подключения, сеанса и сканера; каноническая положительная опция манифеста `showSensitive` (`Ui/ClientPrivacy.cs`) зеркалит доменную `TileSettings.Mask`. В `ConnectionForm` сохранение вынесено в шапку (`SetHeaderPrimaryAction("ICON-042", ...)`), отмена — системный ×, нижние «Сохранить»/«Отмена» удалены; в `SiaFrameWindow` главное действие и `SetHeaderRight(...)` делят один правый слот шапки, не перекрывая друг друга. Подробности и живые проверки — в `README.md`.
+
 Клиент удалённого рабочего стола SiaDesk. Программа разделена на слои так, чтобы логику
 можно было проверять без окон, а окна — менять без переписывания логики.
 

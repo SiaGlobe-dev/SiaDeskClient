@@ -3,27 +3,91 @@
   "id": "SiaDeskClient",
   "lang": "en",
   "title": "SiaDeskClient — remote desktop with JSON-passport clipboard transfer",
-  "summary": "The Windows SiaDesk remote client: address book, remote screen and input. Stage 1–2 clipboard copies only a lightweight JSON passport; after Ctrl+V real files and folders are streamed in 256 KiB chunks and verified by SHA-256. Built-in inspector and a separate receive toast remain visible even when the app is minimized.",
+  "summary": "The Windows SiaDesk remote client: address book, remote screen and input. Stage 1–2 clipboard copies only a lightweight JSON passport; after Ctrl+V real files and folders are streamed in 256 KiB chunks and verified by SHA-256. Built-in inspector and a separate receive toast remain visible even when the app is minimized. The UI follows SiaGlobe.UI.Standard on the SiaGlobe.UI.Kit core: four themes (LUMA-1, VECTRA-9, KIBER-7, QUBIT-11), language and theme drop-down lists in the header, a privacy eye and shared settings.",
   "description": [
-    {"title": "Stage 1 — copying without bytes", "text": "Ctrl+C creates sia.passport/1 with names, relative paths, sizes and SHA-256. The service keeps one latest active passport with a growing revision; old ones do not accumulate."},
-    {"title": "A real JSON file and ordinary Ctrl+V", "text": "The receiver saves <UnixTime>-<GUID>.json and puts that file on the Windows clipboard. Explorer pastes it into the chosen folder — no hooks, fake entries or right-click side effects."},
-    {"title": "Stage 2 — paste starts the stream", "text": "After Ctrl+V in a concrete folder the receiver requests real data from the sender. Files travel in 256 KiB chunks, are size/SHA-256 verified and written into the exact target; the JSON passport stays alongside."},
-    {"title": "Inspector and external toast", "text": "The clipboard inspector shows client/server/service IDs, active JSON, event log and X / N progress. For incoming server files a separate Topmost window stays visible while the client is minimized, then hides after SHA-256 OK."},
-    {"title": "Safe duplicates and conflicts", "text": "An identical file is not downloaded again. If a name is occupied by different content, the user's file is preserved and the incoming one becomes name (2).ext. Text and PNG are restored to the real clipboard."}
+    {
+      "title": "Stage 1 — copying without bytes",
+      "text": "Ctrl+C creates sia.passport/1 with names, relative paths, sizes and SHA-256. The service keeps one latest active passport with a growing revision; old ones do not accumulate."
+    },
+    {
+      "title": "A real JSON file and ordinary Ctrl+V",
+      "text": "The receiver saves <UnixTime>-<GUID>.json and puts that file on the Windows clipboard. Explorer pastes it into the chosen folder — no hooks, fake entries or right-click side effects."
+    },
+    {
+      "title": "Stage 2 — paste starts the stream",
+      "text": "After Ctrl+V in a concrete folder the receiver requests real data from the sender. Files travel in 256 KiB chunks, are size/SHA-256 verified and written into the exact target; the JSON passport stays alongside."
+    },
+    {
+      "title": "Inspector and external toast",
+      "text": "The clipboard inspector shows client/server/service IDs, active JSON, event log and X / N progress. For incoming server files a separate Topmost window stays visible while the client is minimized, then hides after SHA-256 OK."
+    },
+    {
+      "title": "Safe duplicates and conflicts",
+      "text": "An identical file is not downloaded again. If a name is occupied by different content, the user's file is preserved and the incoming one becomes name (2).ext. Text and PNG are restored to the real clipboard."
+    },
+    {
+      "title": "Standard forms",
+      "text": "The main window, connection form, session, network scanner and settings are built on SiaShellWindow, SiaFrameWindow and SiaSectionsSettingsWindow. Language and theme are chosen from drop-down lists; the privacy eye at the right of the header is linked to the shared showSensitive option; Additional settings is a single scroll of wide cards with no tabs or Done button."
+    }
   ],
   "features": [
-    {"title": "Three languages", "text": "RU, EN, ZH switch live through lang/*.json."},
-    {"title": "Three themes", "text": "Warm LUMA-1, dark HUD VECTRA-9, light KIBER-7."},
-    {"title": "Metadata-only passports", "text": "One active slot with revision; bytes move only after paste."},
-    {"title": "256 KiB streaming", "text": "Nested and empty folders, empty files, conflict suffixes, repeated paste without duplicates."},
-    {"title": "Text and images", "text": "Verified content is restored to the real Windows clipboard; PNG also gets CF_DIB."},
-    {"title": "Instance IDs", "text": "Monospace per-run ID on a thin strip with copy button; both session sides are shown."},
-    {"title": "Address book and screen", "text": "Folders and PC tiles, network scanner, remote screen, mouse and keyboard."},
-    {"title": "Privacy and themes", "text": "IP masking, DPAPI passwords, themed tray and Sc brand mark."}
+    {
+      "title": "Three languages",
+      "text": "RU, EN, ZH switch live through a header drop-down list and lang/*.json dictionaries."
+    },
+    {
+      "title": "Four themes",
+      "text": "Warm LUMA-1, dark HUD VECTRA-9, light KIBER-7 and dark blue engineering QUBIT-11; chosen from the header list."
+    },
+    {
+      "title": "Metadata-only passports",
+      "text": "One active slot with revision; bytes move only after paste."
+    },
+    {
+      "title": "256 KiB streaming",
+      "text": "Nested and empty folders, empty files, conflict suffixes, repeated paste without duplicates."
+    },
+    {
+      "title": "Text and images",
+      "text": "Verified content is restored to the real Windows clipboard; PNG also gets CF_DIB."
+    },
+    {
+      "title": "Instance IDs",
+      "text": "Monospace per-run ID on a thin strip with copy button; both session sides are shown."
+    },
+    {
+      "title": "Address book and screen",
+      "text": "Folders and PC tiles, network scanner, remote screen, mouse and keyboard."
+    },
+    {
+      "title": "Privacy eye and showSensitive",
+      "text": "The standard ICON-004-1 / ICON-004-2 eye at the right of the header masks IPs, ports and names; the same “Show sensitive data” option lives in General settings. DPAPI passwords, themed tray and Sc mark."
+    }
   ],
   "themes": [
-    {"id": "luma-1", "title": "LUMA-1", "preview": "preview-luma-1.webp", "screen": "screen-luma-1.png"},
-    {"id": "vectra-9", "title": "VECTRA-9", "preview": "preview-vectra-9.webp", "screen": "screen-vectra-9.png"},
-    {"id": "kiber-7", "title": "KIBER-7", "preview": "preview-kiber-7.webp", "screen": "screen-kiber-7.png"}
+    {
+      "id": "luma-1",
+      "title": "LUMA-1",
+      "preview": "preview-luma-1.webp",
+      "screen": "screen-luma-1.png"
+    },
+    {
+      "id": "vectra-9",
+      "title": "VECTRA-9",
+      "preview": "preview-vectra-9.webp",
+      "screen": "screen-vectra-9.png"
+    },
+    {
+      "id": "kiber-7",
+      "title": "KIBER-7",
+      "preview": "preview-kiber-7.webp",
+      "screen": "screen-kiber-7.png"
+    },
+    {
+      "id": "qubit-11",
+      "title": "QUBIT-11",
+      "preview": "preview-qubit-11.webp",
+      "screen": "screen-qubit-11.png"
+    }
   ]
 }
