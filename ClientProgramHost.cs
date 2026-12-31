@@ -5,7 +5,7 @@ using SiaGlobe.UI.Kit.Contracts;
 
 namespace SiaDeskClient;
 
-/// <summary>Прикладной хост SiaGlobe.UI.Kit: паспорт сборки, локализация, счётчик API и SiaUpdater.</summary>
+/// <summary>Прикладной хост SiaGlobe.UI.Kit: паспорт сборки, локализация, счётчик API.</summary>
 public sealed class ClientProgramHost : ISiaProgramHost
 {
     private const string IpcPipeName = "sia.deskclient";
@@ -14,6 +14,9 @@ public sealed class ClientProgramHost : ISiaProgramHost
     public string Version => AppInfo.Version;
     public string BuildMode => AppInfo.Build;
     public string BuildTime => AppInfo.BuildTime;
+
+    /// <summary>Предупреждение обновления для показа человеку: заголовок и полный текст.</summary>
+    public event Action<string, string>? UpdateWarning;
 
     public string BookNumber
     {
@@ -38,9 +41,17 @@ public sealed class ClientProgramHost : ISiaProgramHost
     public string? ExecuteCommand(string command)
     {
         if (command != SiaBuiltInCommands.UpdatesCheck) return null;
-        UpdaterLaunchResult result = Updater.TryStart(silent: false);
-        if (result.Started) return Localizer.Instance["settings.update_started"];
-        if (result.Missing) return Localizer.Instance["settings.updater_missing"];
-        return Localizer.Instance.Format("settings.updater_failed", result.Error ?? "");
+        UpdaterLaunchResult result = Updater.TryStart();
+        if (result.Started)
+            return Localizer.Instance.Format("settings.update_started", result.SetupPath);
+        if (result.Missing)
+        {
+            string message = Localizer.Instance.Format("settings.updater_missing", result.SetupPath);
+            UpdateWarning?.Invoke(Localizer.Instance["settings.updater_missing_title"], message);
+            return message;
+        }
+        string failed = Localizer.Instance.Format("settings.updater_failed", result.SetupPath, result.Error ?? "");
+        UpdateWarning?.Invoke(Localizer.Instance["settings.updater_failed_title"], failed);
+        return failed;
     }
 }

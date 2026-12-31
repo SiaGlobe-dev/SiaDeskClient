@@ -2,79 +2,62 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Threading.Tasks;
 
 namespace SiaDeskClient;
 
-/// <summary>Результат ручного запуска SiaUpdater для строки состояния хоста.</summary>
-internal sealed record UpdaterLaunchResult(bool Started, bool Missing, string? Error);
+/// <summary>Результат попытки открыть универсальный установщик SiaSetup.</summary>
+internal sealed record UpdaterLaunchResult(bool Started, bool Missing, string? Error, string SetupPath);
 
-/// Проверка обновлений через SiaUpdater.exe рядом с программой.
-/// Адрес магазина программа НЕ знает и не передаёт: SiaUpdater ищет его сам
-/// (свой адрес в поле «Локальный магазин» → кэш → этот ПК → имя ПК → подсеть),
-/// а не нашёл — берёт с сайта. Свой адрес в программе держать нельзя: смена сети его ломает.
+/// Кнопка обновления открывает универсальный SiaSetup-CORE-SIADESK.exe из родительской
+/// папки комплекта (рядом с папкой SiaDeskClient). Установщик сам проверяет GitHub и
+/// Sia Store, показывает установленные и доступные версии и обновляет выбранные программы.
+/// Своего апдейтера и фоновой проверки внутри клиента нет.
 internal static class Updater
 {
-    /// Проверить обновление в фоне (окно SiaUpdater появится, только если есть новее).
-    public static void CheckAtStartup()
+    public const string SetupFileName = "SiaSetup-CORE-SIADESK.exe";
+
+    /// Ожидаемый путь: <родитель папки программы>\SiaSetup-CORE-SIADESK.exe,
+    /// то есть для этого комплекта C:\SiaGlobe\CORE-SIADESK\SiaSetup-CORE-SIADESK.exe.
+    public static string SetupPath
     {
-        _ = Task.Run(async () =>
+        get
         {
-            // Дать программе спокойно стартовать.
-            await Task.Delay(TimeSpan.FromSeconds(6));
-            Start(silent: true);
-        });
+            var appDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var parent = Directory.GetParent(appDir)?.FullName ?? appDir;
+            return Path.Combine(parent, SetupFileName);
+        }
     }
 
-    /// Запустить проверку (silent = не показывать окно, если обновления нет).
-    public static void Start(bool silent) => _ = TryStart(silent);
-
-    /// <summary>Запустить SiaUpdater и вернуть результат; вызывающий сам показывает локализованный статус.</summary>
-    public static UpdaterLaunchResult TryStart(bool silent)
+    /// <summary>Открыть универсальный SiaSetup и вернуть результат попытки.</summary>
+    public static UpdaterLaunchResult TryStart()
     {
+        string setupPath = SetupPath;
         try
         {
-            var dir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
-            var updater = Path.Combine(dir, "SiaUpdater.exe");
-            if (!File.Exists(updater))
+            if (!File.Exists(setupPath))
             {
-                Program.Log("обновление: рядом нет SiaUpdater.exe");
-                return new UpdaterLaunchResult(false, true, null);
+                Program.Log("обновление: не найден универсальный установщик " + setupPath);
+                return new UpdaterLaunchResult(false, true, null, setupPath);
             }
 
-            var exe = Path.GetFileName(Environment.ProcessPath ?? "SiaDeskClient.exe");
-            var args = "--check --id " + AppInfo.Name +
-                       " --dir \"" + dir + "\"" +
-                       " --exe \"" + exe + "\"" +
-                       " --pid " + Environment.ProcessId +
-                       " --version " + AppInfo.Version +
-                       " --mode " + AppInfo.Build +
-                       " --name \"" + AppInfo.Name + "\"" +
-                       " --kill \"" + exe + "\" --log";
-
-            // При старте ставим обновление без лишних щелчков (окно покажет прогресс),
-            // при ручной проверке — показываем окно с кнопкой.
-            args += silent ? " --auto" : " --show";
-
-            Program.Log("обновление: SiaUpdater " + args);
-
-            Process? process = Process.Start(new ProcessStartInfo(updater, args)
+            string dir = Path.GetDirectoryName(setupPath) ?? AppContext.BaseDirectory;
+            Program.Log("обновление: запускаю универсальный SiaSetup " + setupPath);
+            Process? process = Process.Start(new ProcessStartInfo(setupPath)
             {
                 WorkingDirectory = dir,
-                UseShellExecute = false,
-                CreateNoWindow = true
+                UseShellExecute = true
             });
             if (process is null)
             {
-                Program.Log("обновление: Process.Start вернул null");
-                return new UpdaterLaunchResult(false, false, "Process.Start returned null");
+                Program.Log("обновление: Process.Start(SiaSetup) вернул null");
+                return new UpdaterLaunchResult(false, false, "Process.Start returned null", setupPath);
             }
-            return new UpdaterLaunchResult(true, false, null);
+            return new UpdaterLaunchResult(true, false, null, setupPath);
         }
         catch (Exception ex)
         {
-            Program.Log("обновление: " + ex.Message);
-            return new UpdaterLaunchResult(false, false, ex.Message);
+            Program.Log("обновление: ошибка запуска SiaSetup " + setupPath + ": " + ex.Message);
+            return new UpdaterLaunchResult(false, false, ex.Message, setupPath);
         }
     }
 }

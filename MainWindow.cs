@@ -72,6 +72,8 @@ public sealed class MainWindow : SiaShellWindow
         _privacyToggle = new SiaPrivacyToggle(Runtime);
         SetHeaderRight(_privacyToggle);
         TileSettings.Changed += OnTileSettingsChanged;
+        if (Runtime.Host is ClientProgramHost updateHost)
+            updateHost.UpdateWarning += OnUpdateWarning;
 
         _vm.Tiles.CollectionChanged += (_, _) => TileDropBehavior.EnableEverywhere(this);
 
@@ -95,6 +97,8 @@ public sealed class MainWindow : SiaShellWindow
         Closed += (_, _) =>
         {
             TileSettings.Changed -= OnTileSettingsChanged;
+            if (Runtime.Host is ClientProgramHost updateHost)
+                updateHost.UpdateWarning -= OnUpdateWarning;
             _body.Detach();
             try { _privacyToggle.Dispose(); } catch { }
             _tray?.Dispose();
@@ -121,6 +125,13 @@ public sealed class MainWindow : SiaShellWindow
     }
 
     private void OnTileSettingsChanged() => ClientPrivacy.SyncOptionFromMask(Runtime);
+
+    private void OnUpdateWarning(string title, string message)
+    {
+        // Кнопка в шапке доступна только у видимого окна. Для фонового API-вызова
+        // не пытаемся показать дочерний диалог скрытому владельцу.
+        if (IsVisible) _ = Dialogs.Warning(this, title, message);
+    }
 
     // ---------------------------------------------------------------- маска и ID
 

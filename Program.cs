@@ -67,9 +67,6 @@ internal static class Program
         try { Services.GetRequiredService<IConnectionRepository>().EnsureFormat(); }
         catch (Exception ex) { log.Error("книга подключений: формат: " + ex.Message, ex); }
 
-        // Проверка обновления через Sia Store (как у всех программ экосистемы).
-        Updater.CheckAtStartup();
-
         try
         {
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);

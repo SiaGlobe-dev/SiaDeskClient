@@ -34,6 +34,13 @@ internal static class Dialogs
         return result == true;
     }
 
+    /// <summary>Показать предупреждение с одной кнопкой «ОК».</summary>
+    public static async Task Warning(Window owner, string title, string text)
+    {
+        var window = new WarningDialog(title, text);
+        await window.ShowDialog(owner);
+    }
+
     /// Вызывающий код может передать уже готовую строку или ключ словаря.
     private static bool IsLocalizationKey(string text)
     {
@@ -193,5 +200,33 @@ internal static class Dialogs
         {
             if (_messageKey is not null) _message.Text = L[_messageKey];
         }
+    }
+
+    private sealed class WarningDialog : DialogWindow
+    {
+        private readonly TextBlock _message;
+
+        public WarningDialog(string title, string text)
+            : base(title, "dialog.ok", 680, 320)
+        {
+            _message = new TextBlock
+            {
+                Text = text,
+                TextWrapping = TextWrapping.Wrap,
+                FontWeight = FontWeight.SemiBold
+            }.Themed(TextBlock.ForegroundProperty, "FlTextBrush");
+
+            var panel = new StackPanel { Margin = new Thickness(24), Spacing = 18 };
+            panel.Children.Add(_message);
+            panel.Children.Add(PrimaryButton);
+            Body = panel;
+
+            PrimaryButton.HorizontalAlignment = HorizontalAlignment.Right;
+            PrimaryButton.Click += (_, _) => Close();
+            Opened += (_, _) => PrimaryButton.Focus();
+        }
+
+        protected override void AcceptDialog() => Close();
+        protected override void CancelDialog() => Close();
     }
 }
