@@ -8,23 +8,28 @@ namespace SiaDeskClient;
 /// <summary>Результат попытки открыть универсальный установщик SiaSetup.</summary>
 internal sealed record UpdaterLaunchResult(bool Started, bool Missing, string? Error, string SetupPath);
 
-/// Кнопка обновления открывает универсальный SiaSetup-CORE-SIADESK.exe из родительской
-/// папки комплекта (рядом с папкой SiaDeskClient). Установщик сам проверяет GitHub и
+/// Кнопка обновления открывает единственный SiaSetup.exe — поиск идёт от папки
+/// комплекта вверх по родительским папкам до корня диска. Установщик сам проверяет GitHub и
 /// Sia Store, показывает установленные и доступные версии и обновляет выбранные программы.
 /// Своего апдейтера и фоновой проверки внутри клиента нет.
 internal static class Updater
 {
-    public const string SetupFileName = "SiaSetup-CORE-SIADESK.exe";
+    public const string SetupFileName = "SiaSetup.exe";
 
-    /// Ожидаемый путь: <родитель папки программы>\SiaSetup-CORE-SIADESK.exe,
-    /// то есть для этого комплекта C:\SiaGlobe\CORE-SIADESK\SiaSetup-CORE-SIADESK.exe.
+    /// Найденный путь к единственному универсальному установщику: для штатного
+    /// C:\SiaGlobe\CORE-SIADESK\SiaDeskClient\ это C:\SiaGlobe\SiaSetup.exe.
     public static string SetupPath
     {
         get
         {
-            var appDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            var parent = Directory.GetParent(appDir)?.FullName ?? appDir;
-            return Path.Combine(parent, SetupFileName);
+            var appDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));
+            var package = Directory.GetParent(appDir);
+            for (var folder = package; folder is not null; folder = folder.Parent)
+            {
+                var candidate = Path.Combine(folder.FullName, SetupFileName);
+                if (File.Exists(candidate)) return candidate;
+            }
+            return Path.Combine(package?.FullName ?? appDir, SetupFileName);
         }
     }
 
